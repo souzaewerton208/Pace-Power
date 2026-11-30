@@ -103,7 +103,9 @@ module.exports = async (req, res) => {
         external_id: `pp-${t.data}-${String(t.slot || i).replace(/[^a-z0-9]/gi, "")}`
       }));
       const criados = eventos.length ? await api(c, "POST", "/events/bulk?upsert=false&updatePlanApplied=false", eventos) : [];
-      return res.json({ enviados: Array.isArray(criados) ? criados.length : eventos.length, trocados: velhos.length });
+      // quantos o intervals.icu entendeu como treino com etapas (só esses vão para o Garmin)
+      const comEtapas = Array.isArray(criados) ? criados.filter((e) => e && e.workout_doc && Array.isArray(e.workout_doc.steps) && e.workout_doc.steps.length).length : null;
+      return res.json({ enviados: Array.isArray(criados) ? criados.length : eventos.length, comEtapas, trocados: velhos.length });
     }
     return res.status(400).json({ error: "Ação desconhecida" });
   } catch (e) {
