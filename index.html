@@ -2820,37 +2820,51 @@ function garminSemanaHTML(){
   <div class="upl" id="upl-env"></div><div class="upl" id="upl-res"></div></div>`;
 }
 const sessaoRelogio=(w,i)=>{const day=state.week.dias[i];return w==="power"?day.power:(day.pace[opt(i)]||day.pace.a)};
-/* Etapas no formato do intervals.icu ("- nome 45s", "3x" para repetir). Só treino com etapas vai para o Garmin;
-   no relógio cada exercício vira uma etapa com tempo estimado (o LAP passa para a próxima) e o descanso é cronometrado. */
+/* Etapas no formato do intervals.icu. Só treino com etapas vai para o Garmin. No relógio:
+   - exercício por repetições: "Press lap" (a etapa só acaba quando ela aperta LAP), com o nome e as repetições por extenso;
+   - exercício por tempo (prancha, bike): contagem regressiva;
+   - descanso: cronometrado, com mínimo de 60 s (90 s em carga pesada e no fim de cada rodada);
+   - séries e rodadas viram repetições do bloco ("4x"), que o relógio mostra como 1 de 4, 2 de 4... */
 const descItem=i=>{if(i&&typeof i==="object"&&+i.desc)return +i.desc;const t=txtI(i),m=t.match(/descanso\s*(?:de\s*)?(\d+)\s*['’]\s*(\d+)?/i);if(m)return +m[1]*60+(+m[2]||0);const s=t.match(/descanso\s*(?:de\s*)?(\d+)\s*s\b/i);return s?+s[1]:0};
-/* nome da etapa sem números com unidade (o intervals leria "30s" ou "2 km" como duração) */
-const rotRel=t=>nm(t||"").replace(/\([^)]*\)/g," ").replace(/\d+(?:[.,]\d+)?\s*(?:a\s*\d+\s*)?(?:[×x]\s*\d+(?:\s*a\s*\d+)?)?\s*(?:kg|km|min|mi|h|m|s|\x27|’|"|”|%|rpm|bpm|repetições|reps?|séries)?(?![a-zà-ú])/gi," ")
- .replace(/\b\d+\s*x\b/gi," ").replace(/\b(?:por (?:perna|lado|braço)|cada lado)\b/gi," ").replace(/\bz\d\b/gi," ").replace(/[\r\n•]+/g," ").replace(/\s{2,}/g," ").trim()
- .replace(/^(?:[-–\s]|(?:de|com|a|e)\s)+/i,"").replace(/(?:\s(?:de|com|a|e|por))+$/i,"").trim().slice(0,32)||"Exercício";
+/* nome do exercício sem números, siglas e unidades (o intervals leria "30s" ou "2 km" como duração) */
+const SIGLAS=[[/\bKB\b/g,"kettlebell"],[/\bDB\b/g,"halter"],[/\bBB\b/g,"barra"],[/\bRDL\b/g,"terra romeno"],[/\bSL\b/g,"unilateral"],[/\buni\b/gi,"unilateral"],[/\bRIR\b|\bRPE\b|\b1RM\b/gi," "]];
+const rotRel=t=>SIGLAS.reduce((a,[r,v])=>a.replace(r,v),nm(t||"")).replace(/\([^)]*\)/g," ").replace(/\d+(?:[.,]\d+)?\s*(?:a\s*\d+\s*)?(?:[×x]\s*\d+(?:\s*a\s*\d+)?)?\s*(?:kg|km|min|mi|h|m|s|\x27|’|"|”|%|rpm|bpm|repetições|reps?|séries)?(?![a-zà-ú])/gi," ")
+ .replace(/\b\d+\s*x\b/gi," ").replace(/\b(?:por (?:perna|lado|braço)|cada lado)\b/gi," ").replace(/\bz\d\b/gi," ").replace(/[\r\n•:]+/g," ").replace(/\s{2,}/g," ").trim()
+ .replace(/^(?:[-–\s]|(?:de|com|a|e)\s)+/i,"").replace(/(?:\s(?:de|com|a|e|por))+$/i,"").trim().slice(0,30)||"Exercício";
 const durRel=s=>{s=Math.max(10,Math.round(s));return s%60?`${s}s`:`${s/60}m`};
-const trabRel=i=>{const o=i&&typeof i==="object"?i:{},l=+o.lados>1?2:1;if(+o.seg)return +o.seg*l;
- const re=+o.reps||+((txtI(i).match(/[×x]\s*(\d+)/)||[])[1]||0),mn=+((txtI(i).match(/(\d+)\s*(?:min|\x27|’)/i)||[])[1]||0);return re?Math.min(120,Math.max(30,re*4*l)):mn?mn*60:60};
-const repRel=i=>{const o=i&&typeof i==="object"?i:{};return +o.reps?` ×${+o.reps}${+o.lados>1?"/lado":""}`:""};
+const repsDe=i=>{const o=i&&typeof i==="object"?i:{};return +o.reps||+((txtI(i).match(/[×x]\s*(\d+)/)||[])[1]||0)};
+const ladosDe=i=>i&&typeof i==="object"&&+i.lados>1;
+/* tempo estimado só para o total do treino; com "Press lap" quem decide o fim é ela */
+const trabRel=i=>{const o=i&&typeof i==="object"?i:{},l=ladosDe(i)?2:1;if(+o.seg)return +o.seg*l;
+ const re=repsDe(i),mn=+((txtI(i).match(/(\d+)\s*(?:min|\x27|’)/i)||[])[1]||0);return re?Math.max(30,re*4*l):mn?mn*60:60};
+const descRel=(i,fim)=>{const d=descItem(i),pesado=repsDe(i)&&repsDe(i)<=6;return Math.max(d,fim||pesado?90:60)};
+function passoEx(i){
+ const o=i&&typeof i==="object"?i:{},nome=rotRel(txtI(i)),re=repsDe(i);
+ if(+o.seg&&!re)return `- ${nome}${ladosDe(i)?" cada lado":""} ${durRel(trabRel(i))}`;
+ if(re)return `- Press lap ${nome}, ${re} repetições${ladosDe(i)?" cada lado":""} ${durRel(trabRel(i))}`;
+ const mn=+((txtI(i).match(/(\d+)\s*(?:min|\x27|’)/i)||[])[1]||0);
+ return mn?`- ${nome} ${durRel(mn*60)}`:`- Press lap ${nome} ${durRel(60)}`;
+}
 function etapasRelogio(s){
- const L=[],passo=(r,t)=>`- ${r} ${durRel(t)}`,rep=(ls,n)=>{if(n>1)L.push("",`${n}x`,...ls,"");else L.push(...ls)};
+ const L=[],rep=(ls,n)=>{if(n>1)L.push("",`${n}x`,...ls,"");else L.push(...ls)},desc=t=>`- Descanso ${durRel(t)}`;
  const bl=s.blocos||[];
- if(!bl.length){if(+s.min)L.push(passo(rotRel(s.titulo),+s.min*60));return L.join("\n")}
+ if(!bl.length){if(+s.min)L.push(`- ${rotRel(s.titulo)} ${durRel(+s.min*60)}`);return L.join("\n")}
  for(const b of bl){
-  const md=modoDe(b),it=b.itens||[],v=+b.voltas||0,nomes=it.map(i=>rotRel(txtI(i))).join(", ");
+  const md=modoDe(b),it=b.itens||[],v=+b.voltas||0;
   if(!it.length)continue;
-  if(md==="emom"){rep([passo(("EMOM "+nomes).slice(0,40),60)],minBloco(b)||(v>1?v:10));continue}
-  if(md==="amrap"){L.push(passo(("AMRAP "+nomes).slice(0,40),(minBloco(b)||12)*60));continue}
-  if(v>1||md==="circuito"){
-   const ls=it.map(i=>passo((rotRel(txtI(i))+repRel(i)).slice(0,40),trabRel(i)));
-   ls.push(passo("Descanso",descItem(it[it.length-1])||60));rep(ls,v||1);continue}
+  const lista=it.map(i=>{const r=repsDe(i);return `${r?r+" ":""}${rotRel(txtI(i))}`}).join(", ").slice(0,60);
+  if(md==="emom"){rep([`- A cada minuto, ${lista} 1m`],minBloco(b)||(v>1?v:10));continue}
+  if(md==="amrap"){L.push(`- Máximo de voltas possível, ${lista} ${durRel((minBloco(b)||12)*60)}`);continue}
+  if(v>1||md==="circuito"){const ls=it.map(passoEx);ls.push(desc(descRel(it[it.length-1],true)));rep(ls,v||1);continue}
   if(md==="superserie"){
    for(let k=0;k<it.length;k+=2){const par=it.slice(k,k+2),n=Math.max(...par.map(i=>+(i&&i.series)||1));
-    const ls=par.map(i=>passo((rotRel(txtI(i))+repRel(i)).slice(0,40),trabRel(i)));
-    ls.push(passo("Descanso",Math.max(...par.map(descItem))||60));rep(ls,n)}
+    const ls=par.map(passoEx);ls.push(desc(Math.max(...par.map(i=>descRel(i)))));rep(ls,n)}
    continue}
   for(const i of it){
-   const n=+(i&&i.series)||1,d=descItem(i)||(n>1?60:0),ls=[passo((rotRel(txtI(i))+repRel(i)).slice(0,40),trabRel(i))];
-   if(d)ls.push(passo("Descanso",d));rep(ls,n)}
+   const n=+(i&&i.series)||1,ls=[passoEx(i)];
+   /* aquecimento e mobilidade sem séries: sem descanso entre os itens */
+   if(n>1||descItem(i)||(!aqBloco(b)&&repsDe(i)))ls.push(desc(aqBloco(b)?(descItem(i)||30):descRel(i)));
+   rep(ls,n)}
  }
  return L.join("\n").replace(/\n{3,}/g,"\n\n").trim();
 }
