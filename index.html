@@ -2625,12 +2625,16 @@ async function switchWeek(id){
  bindWeekWatchers();
  render();
 }
-async function importRunSheet(file){
+/* aceita vários arquivos de uma vez (prints, PDFs, planilhas): tudo vai junto para a IA, como partes da mesma semana */
+async function importRunSheet(files){
+ files=(Array.isArray(files)?files:[files]).filter(Boolean);if(!files.length)return;
  const st=document.getElementById("gst");
- if(st)st.textContent="Lendo a planilha de corrida com o Gemini…";
+ if(st)st.textContent=files.length>1?`Lendo ${files.length} arquivos da planilha de corrida com o Gemini…`:"Lendo a planilha de corrida com o Gemini…";
  try{
-  const input=await readInput(file);
-  const r=await ask(`Leia esta planilha de corrida semanal e extraia as corridas por dia da semana (0=Segunda, 1=Terça, 2=Quarta, 3=Quinta, 4=Sexta, 5=Sábado, 6=Domingo). Responda APENAS JSON: {"dias":["texto completo da corrida de segunda ou vazio","terça","quarta","quinta","sexta","sábado","domingo"]}. Transcreva distâncias, tempos, zonas e observações fielmente.`,input);
+  const lidos=await Promise.all(files.map(readInput)),images=lidos.flatMap(x=>x.images||[]),texto=lidos.map(x=>x.text||"").filter(Boolean).join("\n\n--- próximo arquivo ---\n\n");
+  if(images.length>8)throw {code:"grande"};
+  const varios=files.length>1?" São vários arquivos ou prints da MESMA semana: junte tudo; se um dia aparecer em mais de um, junte as informações sem repetir.":"";
+  const r=await geminiJson(`${texto?"Conteúdo em texto:\n"+texto+"\n\n":""}${images.length?"Também há imagens anexadas.\n\n":""}Leia esta planilha de corrida semanal e extraia as corridas por dia da semana (0=Segunda, 1=Terça, 2=Quarta, 3=Quinta, 4=Sexta, 5=Sábado, 6=Domingo). Responda APENAS JSON: {"dias":["texto completo da corrida de segunda ou vazio","terça","quarta","quinta","sexta","sábado","domingo"]}. Transcreva distâncias, tempos, zonas e observações fielmente.${varios}`,images.length?images:null,null,"LOW");
   const arr=(r&&Array.isArray(r.dias))?r.dias:[],id=alvoCorridas(),dias=[...await diasCorrida(id)];
   arr.forEach((x,i)=>{if(i<7&&x)dias[i]=String(x).trim()});
   guardarCorridas(id,dias);
@@ -3188,7 +3192,7 @@ view.addEventListener("click",e=>{
  if(act==="imp-res")return pick("res",".csv,.txt,.tsv,.pdf,image/*",t.dataset.who||"pace",true);
  if(act==="imp-dieta")return pick("dieta",".pdf,.docx,.txt,image/*");
  if(act==="imp-lib")return pick("lib",".txt,.md,.pdf,.docx,.csv,image/*");
- if(act==="imp-runsheet")return pick("runsheet",".pdf,.txt,.csv,image/*");
+ if(act==="imp-runsheet")return pick("runsheet",".pdf,.txt,.csv,.docx,image/*",null,true);
  if(act==="encaixar")return encaixarCorridas();
  if(act==="paste-lib"){const tx=document.getElementById("paste-lib").value.trim();if(tx)importLib({text:tx},"texto colado");return}
  if(act==="paste-week"){
@@ -3270,7 +3274,7 @@ document.getElementById("wk").addEventListener("change",e=>{if(e.target.id==="wk
 document.getElementById("fileIn").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;const k=e.target.dataset.kind;
  if(k==="res")importRes(e.target.files.length>1?[...e.target.files]:f,e.target.dataset.who||"pace");
  if(k==="dieta")importDieta(f);
- if(k==="runsheet")importRunSheet(f);
+ if(k==="runsheet")importRunSheet([...e.target.files]);
  if(k==="lib"){say("upl-lib","Lendo o arquivo…");try{importLib(await readInput(f),f.name)}catch(err){say("upl-lib",ERR(err))}}
 });
 
