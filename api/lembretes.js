@@ -127,6 +127,8 @@ async function rodar(tipo) {
       const t = tipo === "noite" ? noite(w, dia, i, log) : manha(w, dia, i, log, cfg);
       return t && quem.length > 1 ? `${nome(w)}: ${t}` : t;
     }).filter(Boolean);
+    // domingo à noite com a semana nova ainda por montar (o plano ainda é o da semana que termina)
+    if (tipo === "noite" && i === 6) linhas.push("Falta gerar a semana nova. Gere no app agora; se ninguém gerar, o app monta sozinho quando for aberto.");
     if (!linhas.length) continue;
     const ok = await notificar(item, {
       title: tipo === "noite" ? "Registro do dia" : "Treino de hoje",
