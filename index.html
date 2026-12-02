@@ -2172,7 +2172,21 @@ const IA_ORIGEM="O servidor da IA recusou o pedido: esta conta não está libera
 const IA_LOGIN="Para usar a IA, entre com a sua conta Google em Mais > Conta.";
 /* thinking: nível de raciocínio do Gemini. Importar arquivos é só transcrever, então usa "LOW" (bem mais rápido);
    montar treinos precisa pensar (conta do KPI), então fica no padrão do modelo */
+/* IA sobrecarregada (erro passageiro do Google): espera e tenta de novo sozinho, até 3 vezes,
+   antes de mostrar o erro. Não repete se o pedido já demorou muito (aí o problema é outro). */
 async function geminiJson(prompt,images,signal,thinking){
+ const esperas=[8000,20000,40000];
+ for(let n=0;;n++){
+  const t0=Date.now();
+  try{return await geminiUma(prompt,images,signal,thinking)}
+  catch(e){
+   const passageiro=e&&(e.code==="overloaded"||e.code==="rate_limited");
+   if(!passageiro||n>=esperas.length||(signal&&signal.aborted)||Date.now()-t0>90000)throw e;
+   await new Promise((ok,no)=>{const tm=setTimeout(ok,esperas[n]);if(signal)signal.addEventListener("abort",()=>{clearTimeout(tm);no(new DOMException("Cancelado","AbortError"))},{once:true})});
+  }
+ }
+}
+async function geminiUma(prompt,images,signal,thinking){
  const apiKey=getApiKey();
  if(!apiKey&&!state.aiServer) throw {code:"no_key"};
  const parts=[{text:prompt}];
@@ -2197,7 +2211,7 @@ async function geminiJson(prompt,images,signal,thinking){
  if(!res.ok){
   const errTxt=await res.text().catch(()=>"");
   /* só tenta de novo sem o nível de raciocínio se o erro for mesmo por causa dele */
-  if(res.status===400&&thinking&&/thinking/i.test(errTxt))return geminiJson(prompt,images,signal,null);
+  if(res.status===400&&thinking&&/thinking/i.test(errTxt))return geminiUma(prompt,images,signal,null);
   if(apiKey&&(res.status===400||res.status===403)) throw {code:"bad_key"};
   if(res.status===401) throw {code:"login"};
   if(res.status===403) throw {code:"origem"};
@@ -2735,7 +2749,7 @@ async function importRes(file,who){
   if(/\.(csv|txt|tsv)$/i.test(file.name)){const t=await file.text();list=heuristic(t);if(list&&!fonte&&/activity type|tipo de atividade/i.test(t.slice(0,400)))fonte="Garmin"}
   if(!list||!list.length){say(id,"Organizando as atividades com o Gemini…");
    const input=file.multi?{images:file.multi}:await readInput(file);
-   const r=await ask(`Extraia as atividades físicas deste conteúdo (exportação ou print de relógio, Garmin, Strava, planilha de treino etc.).${input.images&&input.images.length>1?" São vários prints: se mais de um mostrar a mesma atividade (mesma data e distância), junte as informações numa só, sem duplicar.":""} Responda APENAS JSON: {"fonte":"nome do app se identificável","atividades":[{"data":"AAAA-MM-DD","tipo":"corrida, musculação, bike...","titulo":"","km":número,"tempo":"h:mm:ss ou mm:ss","pace":"m:ss por km ou vazio","fc":"FC média ou vazio","run":true se for corrida}]}. Se o ano não aparecer, use ${new Date().getFullYear()}. Ignore atividades planejadas que não foram realizadas.`,input);
+   const r=await ask(`Extraia as atividades físicas deste conteúdo (exportação ou print de relógio, Garmin, Strava, planilha de treino etc.).${input.images&&input.images.length>1?" São vários prints: se mais de um mostrar a mesma atividade (mesma data e distância), junte as informações numa só, sem duplicar.":""} Responda APENAS JSON: {"fonte":"nome do app se identificável","atividades":[{"data":"AAAA-MM-DD","tipo":"corrida, musculação, bike...","titulo":"","km":número,"tempo":"h:mm:ss ou mm:ss","pace":"m:ss por km ou vazio","fc":"FC média ou vazio","run":true se for corrida}]}. HOJE é ${DIAS[(new Date().getDay()+6)%7].toLowerCase()}, ${isoLocal(new Date())}. Se o print disser "hoje", "ontem" ou só o dia da semana (sem a data), converta para a data certa a partir de hoje; nenhuma atividade feita pode ter data depois de hoje. Se o ano não aparecer, use o ano que deixa a data mais perto de hoje, sem passar de hoje. Ignore atividades planejadas que não foram realizadas.`,input);
    list=(r&&r.atividades||[]).map(a=>({...a,data:isoDate(a.data),km:+a.km||0,run:a.run===true||RUN.test((a.tipo||"")+" "+(a.titulo||""))})).filter(a=>a.data);fonte=fonte||(r&&r.fonte)||"";}
   if(!list.length)throw {code:"vazio"};
   /* não salva direto: mostra o que foi lido e pede para confirmar em nome de quem (o relógio pode ser de outra pessoa) */
@@ -2752,7 +2766,8 @@ function resDraftHTML(){
    <button class="pa" data-res-dono="pace" aria-pressed="${r.who==="pace"}"><i></i>${esc(NA())}</button>
    <button class="po" data-res-dono="power" aria-pressed="${r.who==="power"}"><i></i>${esc(NP())}</button>
   </div>
-  ${r.list.map(a=>`<div class="row"><span><b>${esc(fmt(new Date(a.data+"T12:00:00")))}</b> ${esc(a.titulo||a.tipo||"Atividade")}</span><span>${+a.km?num((+a.km).toFixed(2))+" km":""}${a.tempo?" · "+esc(a.tempo):""}</span></div>`).join("")}
+  <p class="sub" style="margin:8px 0 0">Confira a data de cada uma: é ela que liga o resultado ao dia do treino. Se estiver errada, toque nela e corrija.</p>
+  ${r.list.map((a,k)=>`<div class="row"><span><input type="date" data-res-data="${k}" value="${esc(a.data)}" max="${isoLocal(new Date())}" aria-label="Data da atividade" style="font:inherit;padding:2px 4px;margin-right:6px"> ${esc(a.titulo||a.tipo||"Atividade")}${mondayOf(a.data)!==state.week.id?` <b style="color:var(--bad,#c0392b)">(fora desta semana: vai para a semana de ${esc(fmt(new Date(mondayOf(a.data)+"T12:00:00")))})</b>`:""}</span><span>${+a.km?num((+a.km).toFixed(2))+" km":""}${a.tempo?" · "+esc(a.tempo):""}</span></div>`).join("")}
   <p class="sub" style="margin-top:10px">Vai entrar só nos resultados ${r.who==="power"?"do":"da"} <b>${esc(nome(r.who))}</b>.</p>
   <div class="actions"><button class="btn" data-act="res-salvar">Salvar em nome ${r.who==="power"?"do":"da"} ${esc(nome(r.who))}</button><button class="btn ghost" data-act="res-cancelar">Cancelar</button></div></div>`;
 }
@@ -2780,7 +2795,10 @@ async function salvarRes(){
   /* marca como feito só o que esta importação marcou, sem reenviar os outros checks */
   if(Object.keys(chg).length)saves.push(saveLog({chk:chg}));
   state.rh.loaded=false;/* a aba Resultados recarrega o histórico com o que acabou de entrar */
-  const resumo=`${list.length} atividade${list.length>1?"s":""} lida${list.length>1?"s":""}. ${nCur} nova${nCur!==1?"s":""} nesta semana, ligada${nCur!==1?"s":""} aos dias e marcada${nCur!==1?"s":""} como feita${nCur!==1?"s":""}.`;
+  const fora=list.filter(a=>mondayOf(a.data)!==state.week.id);
+  const resumo=`${list.length} atividade${list.length>1?"s":""} lida${list.length>1?"s":""}. ${nCur} nova${nCur!==1?"s":""} nesta semana, ligada${nCur!==1?"s":""} aos dias e marcada${nCur!==1?"s":""} como feita${nCur!==1?"s":""}.`
+   +(fora.length?` ${fora.length} ficou${fora.length>1?"aram":""} em outra semana (${fora.map(a=>fmt(new Date(a.data+"T12:00:00"))).join(", ")}).`:"")
+   +(!nCur&&!fora.length?" Nada novo: já estava salvo.":"");
   render();say(id,resumo+" Salvando…");
   const oks=await Promise.all(saves);
   say(id,`Em nome ${doDa(who)}: `+resumo+(oks.every(Boolean)?" Salvo ✓":" Salvo só neste aparelho: sem conexão com a nuvem."));
@@ -3252,6 +3270,8 @@ view.addEventListener("input",e=>{
  if(e.target.id==="diet-obs-input")state.dietObsDraft={k:e.target.dataset.k,v:e.target.value};
 });
 view.addEventListener("change",e=>{
+ /* data corrigida na conferência da importação */
+ if(e.target.dataset.resData!==undefined){const a=state.resDraft&&state.resDraft.list[+e.target.dataset.resData];if(a&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){a.data=e.target.value;render()}return}
  if(e.target.id==="res-week"){state.rh.sel=e.target.value;render();loadSemRH(e.target.value);return}
  if(e.target.dataset.prfc){const k=e.target.dataset.prfc,fc=parseInt(e.target.value)||0;state.log.prontidao=state.log.prontidao||{};(state.log.prontidao[k]=state.log.prontidao[k]||{}).fc=fc;saveLog({prontidao:{[k]:{fc}}});return}
  if(e.target.dataset.cg)return;
