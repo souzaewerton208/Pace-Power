@@ -1994,6 +1994,7 @@ function vRes(v){
  </div>
  <div class="who-seg" role="group" aria-label="De quem"><button data-res-who="ambos" aria-pressed="${who==="ambos"}">Os dois</button><button data-res-who="pace" aria-pressed="${who==="pace"}">${esc(NA())}</button><button data-res-who="power" aria-pressed="${who==="power"}">${esc(NP())}</button></div>
  ${rh.loading?`<p class="sub">Atualizando…</p>`:""}
+ ${id!==state.week.id&&!state.weeks.some(x=>x.id===id)?`<div class="panel wide"><p class="sub" style="margin:0 0 8px">Esta semana não tem treino gerado no app. Normalmente aparece assim quando um resultado foi importado com a data errada.</p><button class="btn sm ghost" data-act="res-apagar-sem" data-id="${esc(id)}">Apagar esta semana do histórico</button></div>`:""}
  <div class="grid">${lista.map(bloco).join("")}${evo}</div>
  <div class="actions"><button class="btn sm ghost" data-act="res-reload">Atualizar resultados</button></div>`;
 }
@@ -3166,6 +3167,13 @@ view.addEventListener("click",e=>{
  if(t.dataset.resNav!==undefined){const id=resIds()[+t.dataset.resNav];if(id){state.rh.sel=id;render();loadSemRH(id)}return}
  if(t.dataset.resWho!==undefined){state.rh.who=t.dataset.resWho;render();return}
  if(t.dataset.act==="res-reload"){state.rh.loaded=false;render();return}
+ /* semana sem treino gerado (resultado importado com data errada): esvazia os resultados dela, e ela some do histórico */
+ if(t.dataset.act==="res-apagar-sem"){
+  const id=t.dataset.id;if(!/^\d{4}-\d{2}-\d{2}$/.test(id)||id===state.week.id||state.weeks.some(x=>x.id===id))return;
+  if(!confirm(`Apagar os resultados da semana de ${semLabel(id)} do histórico? Isso não mexe em nenhum treino gerado.`))return;
+  saveNow("resultados/v2-"+id,{pace:{},power:{}}).then(ok=>{if(!ok)alert("Sem conexão com a nuvem agora. Tente de novo quando estiver online.");state.rh.sel=null;state.rh.loaded=false;render()});
+  return;
+ }
  if(t.dataset.act==="ia-analise"){iaAnalise(t.dataset.who);return}
  if(t.dataset.tabGo){state.tab=t.dataset.tabGo;render();scrollTo(0,0);return}
  if(t.dataset.opt){const mudou=opt(+t.dataset.d)!==t.dataset.opt;state.log.opt[t.dataset.d]=t.dataset.opt;state.editing=null;saveLog({opt:{[t.dataset.d]:t.dataset.opt}});render();if(mudou)reenviarAjuste([[+t.dataset.d,t.dataset.opt]]);return}
