@@ -196,7 +196,14 @@ async function rodarDia() {
     if (await notificar(item, { title: "Lembrete do dia", body: linhas.join("\n"), tag: "pp-dia", url: "/" })) enviados++;
   }
   if (Object.keys(novos).length) await gravar(caminhoAv, novos);
-  return { enviados, agora };
+  // resumo para os registros (Logs) da Vercel: mostra por que chegou ou não chegou notificação
+  const diag = {};
+  for (const w of ["power", "pace"]) {
+    const meta = +((agenda && agenda.agua && agenda.agua[w]) || (w === "power" ? 3000 : 2800));
+    diag[w] = { agua_ml: +(((log && log.agua) || {})[`${i}:${w}`] || 0), agua_esperada: Math.round(meta * Math.min(1, Math.max(0, (agora - 420) / 840)) / 100) * 100, refeicoes_na_agenda: ((agenda && agenda[w]) || []).length, pendencias: porPessoa[w] };
+  }
+  const aparelhos = lista.filter((x) => x && x.sub && x.sub.endpoint && x.ativo !== false).map((x) => x.who || "ambos");
+  return { enviados, hora: `${Math.floor(agora / 60)}h${String(agora % 60).padStart(2, "0")}`, aparelhos, agenda: !!agenda, ...diag };
 }
 
 module.exports = async (req, res) => {
@@ -208,8 +215,8 @@ module.exports = async (req, res) => {
   if (req.method === "GET" && (q.tipo === "manha" || q.tipo === "noite" || q.tipo === "dia")) {
     const seg = process.env.CRON_SECRET;
     if (!seg || req.headers.authorization !== "Bearer " + seg) return res.status(401).json({ error: "Não autorizado" });
-    try { return res.json(q.tipo === "dia" ? await rodarDia() : await rodar(q.tipo)); }
-    catch (e) { return res.status(500).json({ error: e.message }); }
+    try { const r = q.tipo === "dia" ? await rodarDia() : await rodar(q.tipo); console.log("lembretes " + q.tipo + ": " + JSON.stringify(r)); return res.json(r); }
+    catch (e) { console.log("lembretes " + q.tipo + " falhou: " + e.message); return res.status(500).json({ error: e.message }); }
   }
 
   if (req.method === "POST") {
