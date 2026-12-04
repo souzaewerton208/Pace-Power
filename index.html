@@ -1350,7 +1350,7 @@ document.addEventListener("click",e=>{
  /* entrar com Google / sair: recarrega o app para reconectar tudo com a conta nova */
  if(t.closest("[data-login]")){state.loginErr="";if(!window.fb||!window.fb.entrarGoogle){state.loginErr="Sem conexão com a nuvem agora. Tente de novo em instantes.";renderSheet();return}
   window.fb.entrarGoogle().then(r=>{if(r!=="redirect")location.reload()}).catch(err=>{const c=(err&&err.code)||"";state.loginErr=/popup-closed/.test(c)?"Login cancelado.":/unauthorized-domain/.test(c)?"Este endereço do app ainda não está autorizado no Firebase (Authentication > Settings > Authorized domains).":/operation-not-allowed/.test(c)?"O login com Google ainda não foi ativado no Firebase (Authentication > Sign-in method).":"Não foi possível entrar agora"+(c?` (${c})`:"")+".";renderSheet()});return}
- {const pu=t.closest("[data-push]");if(pu){if(pu.dataset.push==="on")ligarLembretes();else desligarLembretes();return}}
+ {const pu=t.closest("[data-push]");if(pu){if(pu.dataset.push==="on")ligarLembretes();else if(pu.dataset.push==="diag")verificarLembretes();else desligarLembretes();return}}
  if(t.closest("[data-sair]")){window.fb.sair().then(()=>location.reload());return}
  const nav=t.closest("#botnav [data-tab], #sheet [data-tab]");
  if(nav){state.tab=nav.dataset.tab;state.sheet=null;state.delConfirm=null;state.editing=null;render();scrollTo(0,0)}
@@ -3408,11 +3408,32 @@ async function desligarLembretes(){
  try{localStorage.removeItem(LS+"push-id")}catch(e){}
  state.pushMsg="Lembretes desligados neste celular.";renderSheet();
 }
+/* diagnóstico: pergunta ao servidor o que o lembrete do dia mandaria agora (sem mandar nada) */
+async function verificarLembretes(){
+ state.pushMsg="Verificando…";renderSheet();
+ try{
+  const tk=await window.fb.token();
+  const r=await fetch("/api/lembretes",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tk},body:JSON.stringify({acao:"diagnostico",id:lsGet("push-id")})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw {msg:`O servidor respondeu: ${j.error||"erro "+r.status}.`};
+  const L=[];
+  L.push(j.inscrito?(j.ativo?`Este celular está inscrito ✓ (recebe de: ${j.para==="power"?NP():j.para==="pace"?NA():"os dois"}).`:"Este celular está inscrito, mas desligado. Toque em Desligar e depois em Ligar lembretes."):"Este celular NÃO está na lista do servidor. Toque em Desligar e depois em Ligar lembretes.");
+  if(j.motivo)L.push(j.motivo==="sem plano"?"O servidor não achou a semana de treino salva.":"A semana salva no servidor não é a desta semana. Abra a aba Semana para atualizar.");
+  if(j.hora){
+   if(!j.agenda)L.push("A agenda das refeições ainda não chegou ao servidor. Feche e abra o app de novo.");
+   for(const w of ["power","pace"]){const d=j[w];if(!d)continue;
+    L.push(`${quem(w)}: água ${(d.agua_ml/1000).toFixed(1).replace(".",",")} L de ${(d.agua_esperada/1000).toFixed(1).replace(".",",")} L esperados às ${j.hora}; ${d.refeicoes_na_agenda} refeições na agenda. ${d.pendencias.length?"Lembraria agora: "+d.pendencias.join(" "):"Nada pendente agora."}`);}
+   L.push(`Celulares inscritos: ${(j.aparelhos||[]).length}.`);
+  }
+  state.pushMsg=L.join("\n");
+ }catch(e){state.pushMsg=(e&&e.msg)||`Não foi possível verificar${e&&e.message?` (${e.message})`:""}.`}
+ renderSheet();
+}
 function lembretesHTML(){
  const ligado=pushLigado();
  const corpo=!pushSuporta()?`<p class="sub">${ehIphone()&&!naTelaInicial()?"Para receber lembretes no iPhone, abra o app pelo ícone da tela inicial e ligue por aqui.":"Este navegador não aceita notificações."}</p>`
-  :ligado?`<button class="btn ghost sheet-fechar" data-push="off">Desligar lembretes</button>`:`<button class="btn sheet-fechar" data-push="on">Ligar lembretes</button>`;
- return `<div class="lembretes"><h4>Lembretes neste celular</h4><p class="sub">Por volta das 6h, o treino do dia. Ao longo do dia, refeição do horário sem marcar e água abaixo do esperado. Por volta das 20h, o que ainda falta registrar. E avisos quando a semana ou um treino muda e quando o outro termina o treino.${ligado?` Para: <b>${esc(state.eu==="power"?NP():state.eu==="pace"?NA():"os dois")}</b>.`:""}</p>${corpo}${state.pushMsg?`<p class="sub" style="margin-top:8px">${esc(state.pushMsg)}</p>`:""}</div>`;
+  :ligado?`<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sheet-fechar" data-push="diag">Verificar lembretes</button><button class="btn ghost sheet-fechar" data-push="off">Desligar lembretes</button></div>`:`<button class="btn sheet-fechar" data-push="on">Ligar lembretes</button>`;
+ return `<div class="lembretes"><h4>Lembretes neste celular</h4><p class="sub">Por volta das 6h, o treino do dia. Ao longo do dia, refeição do horário sem marcar e água abaixo do esperado. Por volta das 20h, o que ainda falta registrar. E avisos quando a semana ou um treino muda e quando o outro termina o treino.${ligado?` Para: <b>${esc(state.eu==="power"?NP():state.eu==="pace"?NA():"os dois")}</b>.`:""}</p>${corpo}${state.pushMsg?`<p class="sub" style="margin-top:8px;white-space:pre-line">${esc(state.pushMsg)}</p>`:""}</div>`;
 }
 /* aviso rápido no rodapé da tela */
 function aviso(t){

@@ -176,26 +176,26 @@ function pendenciasDia(w, i, log, agenda, avisados, agora, novos) {
   }
   return linhas;
 }
-async function rodarDia() {
+async function rodarDia(enviar = true) {
   if (!vapid()) throw new Error("Chaves VAPID ausentes");
   const [plano, cfg, lista, agenda] = await Promise.all([ler("plano/v2"), ler("config/v2"), listar("push"), ler("agenda/v2").catch(() => null)]);
-  if (!plano || !Array.isArray(plano.dias) || !plano.id) return { enviados: 0, motivo: "sem plano" };
+  if (!plano || !Array.isArray(plano.dias) || !plano.id) return { enviados: 0, motivo: "sem plano", lista };
   const i = diasEntre(plano.id, hojeBR());
-  if (i < 0 || i >= plano.dias.length) return { enviados: 0, motivo: "hoje fora da semana do plano" };
+  if (i < 0 || i >= plano.dias.length) return { enviados: 0, motivo: "hoje fora da semana do plano", lista };
   const caminhoAv = "avisos/v2-" + hojeBR();
   const [log, avisados] = await Promise.all([ler("registro/v2-" + plano.id).catch(() => null), ler(caminhoAv).catch(() => null)]);
   const agora = agoraBR(), novos = {}, porPessoa = {};
   for (const w of ["power", "pace"]) porPessoa[w] = pendenciasDia(w, i, log, agenda, avisados || {}, agora, novos);
   const nome = (w) => w === "power" ? ((cfg && cfg.nomes && cfg.nomes.power) || "Ewerton") : ((cfg && cfg.nomes && cfg.nomes.pace) || "Joanna");
   let enviados = 0;
-  for (const item of lista) {
+  for (const item of enviar ? lista : []) {
     if (!item || !item.sub || !item.sub.endpoint || item.ativo === false) continue;
     const quem = item.who === "power" || item.who === "pace" ? [item.who] : ["power", "pace"];
     const linhas = quem.flatMap((w) => porPessoa[w].map((t) => (quem.length > 1 ? `${nome(w)}: ${t}` : t)));
     if (!linhas.length) continue;
     if (await notificar(item, { title: "Lembrete do dia", body: linhas.join("\n"), tag: "pp-dia", url: "/" })) enviados++;
   }
-  if (Object.keys(novos).length) await gravar(caminhoAv, novos);
+  if (enviar && Object.keys(novos).length) await gravar(caminhoAv, novos);
   // resumo para os registros (Logs) da Vercel: mostra por que chegou ou não chegou notificação
   const diag = {};
   for (const w of ["power", "pace"]) {
@@ -203,7 +203,7 @@ async function rodarDia() {
     diag[w] = { agua_ml: +(((log && log.agua) || {})[`${i}:${w}`] || 0), agua_esperada: Math.round(meta * Math.min(1, Math.max(0, (agora - 420) / 840)) / 100) * 100, refeicoes_na_agenda: ((agenda && agenda[w]) || []).length, pendencias: porPessoa[w] };
   }
   const aparelhos = lista.filter((x) => x && x.sub && x.sub.endpoint && x.ativo !== false).map((x) => x.who || "ambos");
-  return { enviados, hora: `${Math.floor(agora / 60)}h${String(agora % 60).padStart(2, "0")}`, aparelhos, agenda: !!agenda, ...diag };
+  return { enviados, lista, hora: `${Math.floor(agora / 60)}h${String(agora % 60).padStart(2, "0")}`, aparelhos, agenda: !!agenda, ...diag };
 }
 
 module.exports = async (req, res) => {
@@ -215,7 +215,7 @@ module.exports = async (req, res) => {
   if (req.method === "GET" && (q.tipo === "manha" || q.tipo === "noite" || q.tipo === "dia")) {
     const seg = process.env.CRON_SECRET;
     if (!seg || req.headers.authorization !== "Bearer " + seg) return res.status(401).json({ error: "Não autorizado" });
-    try { const r = q.tipo === "dia" ? await rodarDia() : await rodar(q.tipo); console.log("lembretes " + q.tipo + ": " + JSON.stringify(r)); return res.json(r); }
+    try { const r = q.tipo === "dia" ? await rodarDia() : await rodar(q.tipo); if (r) delete r.lista; console.log("lembretes " + q.tipo + ": " + JSON.stringify(r)); return res.json(r); }
     catch (e) { console.log("lembretes " + q.tipo + " falhou: " + e.message); return res.status(500).json({ error: e.message }); }
   }
 
@@ -226,6 +226,13 @@ module.exports = async (req, res) => {
     if (!vapid()) return res.status(503).json({ error: "Chaves dos lembretes não configuradas na Vercel", code: "sem_chave" });
     let b;
     try { b = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {}); } catch (e) { b = {}; }
+    // diagnóstico pedido pelo app: o que o lembrete do dia mandaria agora, sem mandar nada
+    if (b.acao === "diagnostico") {
+      const r = await rodarDia(false);
+      const meu = (r.lista || []).find((x) => x && x.id === b.id);
+      delete r.lista;
+      return res.json({ ...r, inscrito: !!(meu && meu.sub && meu.sub.endpoint), ativo: !!(meu && meu.ativo !== false), para: meu ? (meu.who || "ambos") : null });
+    }
     // aviso do app para os outros aparelhos: semana nova, treino alterado, treino concluído, parabéns
     if (b.acao === "aviso") {
       const titulo = String(b.titulo || "Pace & Power").slice(0, 60), texto = String(b.texto || "").slice(0, 240);
