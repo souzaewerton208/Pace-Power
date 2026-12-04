@@ -1,6 +1,12 @@
 {
   "crons": [
     { "path": "/api/lembretes?tipo=manha", "schedule": "0 9 * * *" },
+    { "path": "/api/lembretes?tipo=dia&h=9", "schedule": "0 12 * * *" },
+    { "path": "/api/lembretes?tipo=dia&h=11", "schedule": "0 14 * * *" },
+    { "path": "/api/lembretes?tipo=dia&h=13", "schedule": "0 16 * * *" },
+    { "path": "/api/lembretes?tipo=dia&h=15", "schedule": "0 18 * * *" },
+    { "path": "/api/lembretes?tipo=dia&h=17", "schedule": "0 20 * * *" },
+    { "path": "/api/lembretes?tipo=dia&h=19", "schedule": "0 22 * * *" },
     { "path": "/api/lembretes?tipo=noite", "schedule": "0 23 * * *" }
   ]
 }

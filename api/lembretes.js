@@ -143,20 +143,75 @@ async function rodar(tipo) {
   return { enviados };
 }
 
+// ----- ao longo do dia: refeição do horário que passou sem marcar e água abaixo do esperado -----
+// A agenda das refeições (horários) vem do app, em agenda/v2. Cada aviso vai uma vez só por dia (avisos/v2-<data>).
+const agoraBR = () => { const d = new Date(Date.now() - 3 * 3600 * 1000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const minDe = (h) => { const m = String(h || "").match(/(\d{1,2})[:h](\d{2})?/); return m ? +m[1] * 60 + (+m[2] || 0) : null; };
+async function gravar(caminho, obj) {
+  const fields = {};
+  for (const [k, v] of Object.entries(obj)) fields[k] = typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? { integerValue: String(Math.round(v)) } : { stringValue: String(v) };
+  const mask = Object.keys(obj).map((k) => "updateMask.fieldPaths=" + encodeURIComponent("`" + k + "`")).join("&");
+  await fetch(BASE + "/" + caminho + "?" + mask, { method: "PATCH", headers: { Authorization: "Bearer " + (await tokenGoogle()), "Content-Type": "application/json" }, body: JSON.stringify({ fields }) }).catch(() => {});
+}
+function pendenciasDia(w, i, log, agenda, avisados, agora, novos) {
+  const chk = (log && log.chk) || {}, linhas = [];
+  // refeições: horário passou há 30 min a 3 h e ainda não foi marcada
+  const dieta = ((log && log.dietStatus) || {})[`${i}:${w}`];
+  if (!dieta) {
+    const atras = ((agenda && agenda[w]) || []).filter((m) => {
+      const t = minDe(m.h);
+      return t != null && !/opcional/i.test(m.n || "") && agora - t >= 30 && agora - t <= 180 && !chk[`${i}:${w}:${m.k}`] && !avisados[`${w}:${m.k}`];
+    });
+    atras.forEach((m) => { novos[`${w}:${m.k}`] = true; });
+    if (atras.length) linhas.push(`${atras.map((m) => m.n).join(" e ")} ainda sem marcar. Se já comeu, marque no app.`);
+  }
+  // água: o esperado sobe das 7h às 21h; avisa se estiver 500 ml ou mais atrás, no máximo a cada 3 h
+  const meta = +((agenda && agenda.agua && agenda.agua[w]) || (w === "power" ? 3000 : 2800));
+  const ml = +(((log && log.agua) || {})[`${i}:${w}`] || 0);
+  const esperado = Math.round(meta * Math.min(1, Math.max(0, (agora - 420) / (840))) / 100) * 100;
+  const ultimo = +avisados[`${w}:agua`] || 0;
+  if (agora >= 600 && agora <= 1230 && ml < meta && esperado - ml >= 500 && agora - ultimo >= 170) {
+    novos[`${w}:agua`] = agora;
+    linhas.push(`Água: ${(ml / 1000).toFixed(1).replace(".", ",")} L de ${(meta / 1000).toFixed(1).replace(".", ",")} L. Beba uns ${esperado - ml >= 750 ? "750" : "500"} ml agora.`);
+  }
+  return linhas;
+}
+async function rodarDia() {
+  if (!vapid()) throw new Error("Chaves VAPID ausentes");
+  const [plano, cfg, lista, agenda] = await Promise.all([ler("plano/v2"), ler("config/v2"), listar("push"), ler("agenda/v2").catch(() => null)]);
+  if (!plano || !Array.isArray(plano.dias) || !plano.id) return { enviados: 0, motivo: "sem plano" };
+  const i = diasEntre(plano.id, hojeBR());
+  if (i < 0 || i >= plano.dias.length) return { enviados: 0, motivo: "hoje fora da semana do plano" };
+  const caminhoAv = "avisos/v2-" + hojeBR();
+  const [log, avisados] = await Promise.all([ler("registro/v2-" + plano.id).catch(() => null), ler(caminhoAv).catch(() => null)]);
+  const agora = agoraBR(), novos = {}, porPessoa = {};
+  for (const w of ["power", "pace"]) porPessoa[w] = pendenciasDia(w, i, log, agenda, avisados || {}, agora, novos);
+  const nome = (w) => w === "power" ? ((cfg && cfg.nomes && cfg.nomes.power) || "Ewerton") : ((cfg && cfg.nomes && cfg.nomes.pace) || "Joanna");
+  let enviados = 0;
+  for (const item of lista) {
+    if (!item || !item.sub || !item.sub.endpoint || item.ativo === false) continue;
+    const quem = item.who === "power" || item.who === "pace" ? [item.who] : ["power", "pace"];
+    const linhas = quem.flatMap((w) => porPessoa[w].map((t) => (quem.length > 1 ? `${nome(w)}: ${t}` : t)));
+    if (!linhas.length) continue;
+    if (await notificar(item, { title: "Lembrete do dia", body: linhas.join("\n"), tag: "pp-dia", url: "/" })) enviados++;
+  }
+  if (Object.keys(novos).length) await gravar(caminhoAv, novos);
+  return { enviados, agora };
+}
+
 module.exports = async (req, res) => {
   const q = req.query || {};
   // chave pública para o app assinar as notificações (não é segredo)
   if (req.method === "GET" && q.chave) return res.json({ chave: process.env.VAPID_PUBLIC_KEY || "" });
 
   // chamada automática da Vercel nos horários do vercel.json
-  if (req.method === "GET" && (q.tipo === "manha" || q.tipo === "noite")) {
+  if (req.method === "GET" && (q.tipo === "manha" || q.tipo === "noite" || q.tipo === "dia")) {
     const seg = process.env.CRON_SECRET;
     if (!seg || req.headers.authorization !== "Bearer " + seg) return res.status(401).json({ error: "Não autorizado" });
-    try { return res.json(await rodar(q.tipo)); }
+    try { return res.json(q.tipo === "dia" ? await rodarDia() : await rodar(q.tipo)); }
     catch (e) { return res.status(500).json({ error: e.message }); }
   }
 
-  // teste pedido pelo app: manda uma notificação agora para este aparelho
   if (req.method === "POST") {
     if (!origemOk(req)) return res.status(403).json({ error: "Origem não permitida" });
     const neg = await autorizado(req);
@@ -164,6 +219,21 @@ module.exports = async (req, res) => {
     if (!vapid()) return res.status(503).json({ error: "Chaves dos lembretes não configuradas na Vercel", code: "sem_chave" });
     let b;
     try { b = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {}); } catch (e) { b = {}; }
+    // aviso do app para os outros aparelhos: semana nova, treino alterado, treino concluído, parabéns
+    if (b.acao === "aviso") {
+      const titulo = String(b.titulo || "Pace & Power").slice(0, 60), texto = String(b.texto || "").slice(0, 240);
+      if (!texto) return res.status(400).json({ error: "Aviso vazio" });
+      const para = b.para === "power" || b.para === "pace" ? b.para : "ambos";
+      let enviados = 0;
+      for (const item of await listar("push")) {
+        if (!item || !item.sub || !item.sub.endpoint || item.ativo === false || item.id === b.exceto) continue;
+        // aviso para uma pessoa: vai para o celular dela e para os que acompanham os dois
+        if (para !== "ambos" && item.who && item.who !== "ambos" && item.who !== para) continue;
+        if (await notificar(item, { title: titulo, body: texto, tag: "pp-aviso-" + String(b.tag || "geral").slice(0, 20), url: "/" })) enviados++;
+      }
+      return res.json({ enviados });
+    }
+    // teste pedido pelo app: manda uma notificação agora para este aparelho
     if (!b.sub || !b.sub.endpoint) return res.status(400).json({ error: "Aparelho sem inscrição" });
     const ok = await notificar({ sub: b.sub }, { title: "Pace & Power", body: "Lembretes ligados ✓ Você vai receber o treino do dia de manhã e o que falta registrar à noite.", tag: "pp-teste", url: "/" });
     return ok ? res.json({ ok: true }) : res.status(502).json({ error: "O aparelho não aceitou a notificação" });
