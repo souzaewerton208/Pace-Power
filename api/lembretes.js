@@ -100,8 +100,10 @@ function manha(w, dia, i, log, cfg) {
 function noite(w, dia, i, log) {
   const chk = (log && log.chk) || {}, falta = [];
   const { treino, corrida } = sessoes(w, dia, i, log);
-  if (corrida && !chk[`${i}:${w}:corrida`]) falta.push("a corrida");
-  if (!descanso(treino) && !chk[`${i}:${w}:treino`]) falta.push("o treino");
+  // "Não treinei hoje (imprevisto)" marcado: não cobra treino nem corrida
+  const naoFez = !!chk[`${i}:${w}:naofez`];
+  if (corrida && !naoFez && !chk[`${i}:${w}:corrida`]) falta.push("a corrida");
+  if (!descanso(treino) && !naoFez && !chk[`${i}:${w}:treino`]) falta.push("o treino");
   const dieta = !((log && log.dietStatus) || {})[`${i}:${w}`];
   if (!falta.length && !dieta) return "";
   const partes = [];

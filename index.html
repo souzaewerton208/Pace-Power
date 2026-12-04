@@ -70,7 +70,7 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 .strip .run{position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--pace)}
 .strip .ticks{display:flex;justify-content:center;gap:4px;margin-top:6px}
 .tick{width:14px;height:4px;border-radius:2px;background:var(--line)}
-.tick.po.on{background:var(--power)} .tick.pa.on{background:var(--pace)}
+.tick.po.on{background:var(--power)} .tick.pa.on{background:var(--pace)} .tick.skip{background:transparent;box-shadow:inset 0 0 0 1.5px var(--muted)}
 .strip .hoje{color:var(--pace);font-weight:700}
 .strip button[aria-pressed="true"] .hoje{color:#FF9DBE}
 
@@ -1379,24 +1379,25 @@ function kpiChip(s,who,d){
  return `<span class="kpi${fora?" warn":""}" title="Tempo real calculado pelo KPI: séries × repetições (4 s cada) ou tempo, mais descansos e preparação">≈ <b>${k}</b> min reais${f?` · alvo ${f[0]}–${f[1]}`:""}</span>`;
 }
 
-/* Água: meta diária = 35 ml por kg de peso + 500 ml por hora de treino planejado no dia */
+/* Água: meta diária fixa (META_AGUA, logo abaixo) */
 const ML_KG=35, ML_HORA=500;
 const pesoDe=who=>+((state.cfg.pesos||{})[who])||0;
 function treinoMin(who,d){const day=state.week.dias[d];if(!day)return 0;
  if(who==="power")return minReal(day.power);
  const o=day.pace[opt(d)]||day.pace.a;return minReal(o)+(day.pace.corrida?(+day.pace.corrida.min||0):0)}
-const metaBase=who=>Math.round(pesoDe(who)*ML_KG/100)*100;
-function metaAgua(who,d){const kg=pesoDe(who);if(!kg)return 0;return Math.round((kg*ML_KG+treinoMin(who,d)*ML_HORA/60)/100)*100}
+/* metas fixas de água por dia, escolhidas por vocês */
+const META_AGUA={power:3000,pace:2800};
+const metaBase=who=>META_AGUA[who]||0;
+function metaAgua(who,d){return META_AGUA[who]||0}
 const litros=ml=>num(+(ml/1000).toFixed(2))+" L";
 const falta=ml=>ml<1000?`${Math.round(ml)} ml`:litros(ml);
 function aguaHTML(who,d){
  const k=`${d}:${who}`,meta=metaAgua(who,d);
  if(!meta)return ck(`${k}:agua`,"Água: meta batida");
- const ml=+((state.log.agua||{})[k])||0,ok=ml>=meta,pct=Math.min(100,Math.round(ml/meta*100)),tm=treinoMin(who,d);
+ const ml=+((state.log.agua||{})[k])||0,ok=ml>=meta,pct=Math.min(100,Math.round(ml/meta*100));
  return `<div class="agua${ok?" ok":""}" role="group" aria-label="Água bebida hoje">
   <div class="agua-top"><span>Água: <b>${litros(ml)}</b> de ${litros(meta)}</span><span class="agua-st">${ok?"Meta batida ✓":`faltam ${falta(meta-ml)}`}</span></div>
   <div class="agua-bar"><i style="width:${pct}%"></i></div>
-  <p class="agua-info">Meta do dia: ${pesoDe(who)} kg × 35 ml${tm?` + ${tm} min de treino (500 ml por hora)`:""}</p>
   <div class="agua-btns"><button data-agua="${k}" data-ml="250">+250 ml</button><button data-agua="${k}" data-ml="500">+500 ml</button><button data-agua="${k}" data-ml="-250" ${ml?"":"disabled"}>−250 ml</button></div></div>`;
 }
 /* ===== Desempenho: esforço percebido (sRPE), prontidão diária e cargas dos levantamentos principais ===== */
@@ -1511,10 +1512,15 @@ function refeicoesDia(who,d,meals){
  return `<details class="refeicoes${tudo?" ok":""}" ${keep(`ref-${who}-${d}`)}><summary><span>Refeições do plano</span><b>${feitas} de ${meals.length}${tudo?" ✓":""}</b></summary>
   <div class="chk">${meals.map(m=>ck(`${d}:${who}:${m.k}`,`${m.h} ${m.n}`)).join("")}</div></details>`;
 }
+/* "Não treinei hoje": dia perdido por imprevisto. Some quando o treino é marcado como feito */
+function naoFezHTML(who,d){
+ if(isC(`${d}:${who}:treino`)||(who==="pace"&&isC(`${d}:pace:corrida`)))return "";
+ return ck(`${d}:${who}:naofez`,"Não treinei hoje (imprevisto)");
+}
 /* ===== Modo treino: um bloco por vez em tela cheia, com rounds, descanso, EMOM e AMRAP cronometrados ===== */
 const T={s:null,tick:null,wake:null,ac:null};
 function comecarBtn(who,d,s){
- if(!s||!(s.blocos||[]).length||descanso(s)||isC(`${d}:${who}:treino`))return "";
+ if(!s||!(s.blocos||[]).length||descanso(s)||isC(`${d}:${who}:treino`)||isC(`${d}:${who}:naofez`))return "";
  return `<button class="btn comecar" data-act="treino-ini" data-who="${who}" data-d="${d}">Começar treino</button>`;
 }
 function bip(f,ms){
@@ -1601,7 +1607,7 @@ function powerCard(s,d){
   <div class="stats"><span><b>${+s.min||0}</b> min</span><span>esforço <b>${+s.rpe||0}</b>/10</span>${+s.km?`<span><b>${num(s.km)}</b> km</span>`:""}${kpiChip(s,"power",d)}</div>
   ${comecarBtn("power",d,s)}${blocos(s,false,"power",d)}${s.nota?`<div class="note">${rich(s.nota,false)}</div>`:""}${realHTML(acts("power",d),+s.km,"power",d)}${state.verDia==="power"?`${acts("power",d).length?"":`<p style="margin:12px 0 0"><button class="link" data-act="imp-res" data-who="power">Importar resultado do relógio</button></p>`}<div class="upl" id="upl-res"></div>${resDraftHTML()}`:""}`}</div>
   <div class="checks"><p class="t">Recuperação e alimentação (${esc(NP())})</p><div class="chk">
-   ${ck(d+":power:treino","Treino feito")+ck(d+":power:sono","Dormiu 7h ou mais")}${posTreinoHTML("power",d,s,"treino")}${aguaHTML("power",d)}
+   ${ck(d+":power:treino","Treino feito")+naoFezHTML("power",d)+ck(d+":power:sono","Dormiu 7h ou mais")}${posTreinoHTML("power",d,s,"treino")}${aguaHTML("power",d)}
    ${refeicoesDia("power",d,DIET_EWERTON.refeicoes)}
   </div></div></article>`;
 }
@@ -1625,7 +1631,7 @@ function optCard(p,d){
   <div class="stats"><span><b>${+s.min||0}</b> min</span><span>esforço <b>${+s.rpe||0}</b>/10</span>${kpiChip(s,"pace",d)}</div>
   ${comecarBtn("pace",d,s)}${blocos(s,true,"pace",d)}${s.nota?`<div class="note">${rich(s.nota,true)}</div>`:""}${realHTML(acts("pace",d).filter(a=>!a.run||!run),0,"pace",d)}`}</div>
   <div class="checks"><p class="t">Recuperação e nutrição (${esc(NA())})</p><div class="chk">
-   ${ck(d+":pace:treino",run?"Complemento feito":"Treino feito")+ck(d+":pace:sono","Dormiu 7h ou mais")}${posTreinoHTML("pace",d,s,"treino")}${aguaHTML("pace",d)}
+   ${ck(d+":pace:treino",run?"Complemento feito":"Treino feito")+naoFezHTML("pace",d)+ck(d+":pace:sono","Dormiu 7h ou mais")}${posTreinoHTML("pace",d,s,"treino")}${aguaHTML("pace",d)}
    ${refeicoesDia("pace",d,MEALS_JOANNA)}</div></div></article>`;
 }
 
@@ -1633,7 +1639,7 @@ function vDia(v){
  const w=state.week,d=state.dia,day=w.dias[d],ti=todayIdx(),ver=state.verDia||"ambos";
  v.innerHTML=`<div class="strip" role="group" aria-label="Dias da semana">${w.dias.map((x,i)=>`<button data-dia="${i}" aria-pressed="${i===d}">${x.pace.corrida?'<span class="run" title="Dia de corrida"></span>':""}
    <div class="d">${AB[i]}</div><div class="dt">${i===ti?'<span class="hoje">hoje</span>':fmt(dt(i))}</div>
-   <div class="ticks"><span class="tick po ${isC(i+":power:treino")?"on":""}"></span><span class="tick pa ${paceDone(i)?"on":""}"></span></div></button>`).join("")}</div>
+   <div class="ticks"><span class="tick po ${isC(i+":power:treino")?"on":isC(i+":power:naofez")?"skip":""}"></span><span class="tick pa ${paceDone(i)?"on":isC(i+":pace:naofez")?"skip":""}"></span></div></button>`).join("")}</div>
   <div class="dayhead"><div class="dayttl"><div class="dayname">${DIAS[d]}</div><div class="daydate">${dt(d).toLocaleDateString("pt-BR",{day:"numeric",month:"long"})}</div></div>${quemToggle("ver-dia",ver)}</div>
   ${day.nota?`<p class="daynote">${rich(day.nota,false)}</p>`:`<div style="height:22px"></div>`}
   <div class="cols${ver==="ambos"?"":" one"}">
@@ -1711,7 +1717,7 @@ function vPainel(v){
    <div class="row"><span>Corridas da ${esc(NA())}</span><b>${runsDone} de ${runs}</b></div>
    <div class="row"><span>Musculação ou funcional da ${esc(NA())}</span><b>${cnt("pace","treino")} de ${ND}</b></div>
    <div class="row"><span>Água: meta batida (${esc(NP())} / ${esc(NA())})</span><b>${cnt("power","agua")} / ${cnt("pace","agua")} dias</b></div>
-   <div class="row"><span>Meta base de água, sem treino (${esc(NP())} / ${esc(NA())})</span><b>${litros(metaBase("power"))} / ${litros(metaBase("pace"))}</b></div>
+   <div class="row"><span>Meta diária de água (${esc(NP())} / ${esc(NA())})</span><b>${litros(metaBase("power"))} / ${litros(metaBase("pace"))}</b></div>
    <div class="row"><span>Sono de 7h ou mais</span><b>${cnt("power","sono")} / ${cnt("pace","sono")} dias</b></div>
    <div class="row"><span>Refeições ${esc(NP())}</span><b>${mealsPo} de ${mtPo} (${Math.round(mealsPo/mtPo*100)}%)</b></div>
    <div class="row"><span>Refeições ${esc(NA())}</span><b>${mealsPa} de ${mtPa} (${Math.round(mealsPa/mtPa*100)}%)</b></div></div>
@@ -1720,8 +1726,8 @@ function vPainel(v){
    <div class="form">${ZN.map((z,i)=>`<label>Pace ${z}<input data-cfg="pace" data-i="${i}" placeholder="ex.: 6:28–6:15" value="${esc(c.paces[i])}"></label>`).join("")}
     <label>Nome de quem treina Hyrox<input data-cfg="np" value="${esc(c.nomes.power)}" maxlength="20"></label>
     <label>Nome de quem treina corrida<input data-cfg="na" value="${esc(c.nomes.pace)}" maxlength="20"></label>
-    <label>Peso de ${esc(c.nomes.power)} (kg, para a meta de água)<input type="number" inputmode="decimal" min="30" max="200" data-cfg="peso-power" value="${esc(pesoDe("power")||"")}"></label>
-    <label>Peso de ${esc(c.nomes.pace)} (kg, para a meta de água)<input type="number" inputmode="decimal" min="30" max="200" data-cfg="peso-pace" value="${esc(pesoDe("pace")||"")}"></label>
+    <label>Peso de ${esc(c.nomes.power)} (kg)<input type="number" inputmode="decimal" min="30" max="200" data-cfg="peso-power" value="${esc(pesoDe("power")||"")}"></label>
+    <label>Peso de ${esc(c.nomes.pace)} (kg)<input type="number" inputmode="decimal" min="30" max="200" data-cfg="peso-pace" value="${esc(pesoDe("pace")||"")}"></label>
     <label>Data do Hyrox Fortaleza 2027<input type="date" data-cfg="prova" value="${esc(c.prova)}"></label>
     <label>Chave do Gemini neste aparelho (opcional${state.aiServer?": a IA já está ativa pelo servidor":""})<input type="password" data-cfg="apikey" placeholder="${state.aiServer?"Não precisa preencher":"Cole a chave do AI Studio"}" value="${esc(getApiKey())}"></label></div></div>
  </div>`;
@@ -1836,7 +1842,7 @@ function avaliar(plan,log,res,who,ateDia){
  /* treinos */
  const tPlan=pa?I:I.filter(i=>D[i].power&&!/opcional/i.test((D[i].power.titulo||"")+" "+(D[i].power.tipo||"")));
  const tDone=tPlan.filter(i=>chk[`${i}:${who}:treino`]),tMiss=tPlan.filter(i=>!chk[`${i}:${who}:treino`]);
- m.push({k:"treino",lbl:pa?"Musculação e funcional":"Treinos",feito:tDone.length,total:tPlan.length,det:tMiss.length?`Faltou: ${tMiss.map(i=>`${AB[i]} (${nm(pa?(D[i].pace[opt[i]||"a"]||D[i].pace.a).titulo:D[i].power.titulo)})`).join(", ")}`:"Todos os treinos do período foram marcados como feitos."});
+ m.push({k:"treino",lbl:pa?"Musculação e funcional":"Treinos",feito:tDone.length,total:tPlan.length,det:tMiss.length?`Faltou: ${tMiss.map(i=>`${AB[i]} (${chk[`${i}:${who}:naofez`]?"não treinou por imprevisto":nm(pa?(D[i].pace[opt[i]||"a"]||D[i].pace.a).titulo:D[i].power.titulo)})`).join(", ")}`:"Todos os treinos do período foram marcados como feitos."});
  /* corrida (Joanna): sessões feitas e km realizados contra o planejado */
  let kmPlan=0,kmReal=0,longo=null;
  if(pa){
@@ -2768,9 +2774,15 @@ function resDraftHTML(){
    <button class="po" data-res-dono="power" aria-pressed="${r.who==="power"}"><i></i>${esc(NP())}</button>
   </div>
   <p class="sub" style="margin:8px 0 0">Confira a data de cada uma: é ela que liga o resultado ao dia do treino. Se estiver errada, toque nela e corrija.</p>
-  ${r.list.map((a,k)=>`<div class="row"><span><input type="date" data-res-data="${k}" value="${esc(a.data)}" max="${isoLocal(new Date())}" aria-label="Data da atividade" style="font:inherit;padding:2px 4px;margin-right:6px"> ${esc(a.titulo||a.tipo||"Atividade")}${mondayOf(a.data)!==state.week.id?` <b style="color:var(--bad,#c0392b)">(fora desta semana: vai para a semana de ${esc(fmt(new Date(mondayOf(a.data)+"T12:00:00")))})</b>`:""}</span><span>${+a.km?num((+a.km).toFixed(2))+" km":""}${a.tempo?" · "+esc(a.tempo):""}</span></div>`).join("")}
+  ${r.list.map((a,k)=>`<div class="row"><span><input type="date" data-res-data="${k}" value="${esc(a.data)}" max="${isoLocal(new Date())}" aria-label="Data da atividade" style="font:inherit;padding:2px 4px;margin-right:6px"> ${esc(a.titulo||a.tipo||"Atividade")}${mondayOf(a.data)!==state.week.id?` <b style="color:var(--bad,#c0392b)">(fora desta semana: vai para a semana de ${esc(fmt(new Date(mondayOf(a.data)+"T12:00:00")))})</b>`:""}${noOutro(a,r.who)?` <b style="color:var(--bad,#c0392b)">(já está em nome ${doDa(outroDe(r.who))}: ao salvar, sai de lá e fica só ${r.who==="power"?"no":"na"} ${esc(nome(r.who))})</b>`:""}</span><span>${+a.km?num((+a.km).toFixed(2))+" km":""}${a.tempo?" · "+esc(a.tempo):""}</span></div>`).join("")}
   <p class="sub" style="margin-top:10px">Vai entrar só nos resultados ${r.who==="power"?"do":"da"} <b>${esc(nome(r.who))}</b>.</p>
   <div class="actions"><button class="btn" data-act="res-salvar">Salvar em nome ${r.who==="power"?"do":"da"} ${esc(nome(r.who))}</button><button class="btn ghost" data-act="res-cancelar">Cancelar</button></div></div>`;
+}
+/* a mesma atividade já salva em nome do outro, no mesmo dia da semana aberta */
+function noOutro(a,who){
+ if(mondayOf(a.data)!==state.week.id)return false;
+ const d=(new Date(a.data+"T12:00:00").getDay()+6)%7;
+ return ((state.res[outroDe(who)]||{})[d]||[]).some(x=>mesmaAtiv(x,a));
 }
 /* grava a importação conferida, só no nome escolhido */
 async function salvarRes(){
@@ -2779,19 +2791,22 @@ async function salvarRes(){
  const {list,who}=r;
  try{
   const byWeek={};list.forEach(a=>{(byWeek[mondayOf(a.data)]=byWeek[mondayOf(a.data)]||[]).push(a)});
-  let nCur=0;const saves=[],chg={};
+  let nCur=0,nMov=0;const saves=[],chg={};
   for(const [wk,arr] of Object.entries(byWeek)){
    const path="resultados/v2-"+wk;const cur=wk===state.week.id?state.res:((await load(path))||{pace:{},power:{}});
    cur[who]=cur[who]||{};
-   const dias={};
+   const dias={},outro=outroDe(who),diasO={};
    arr.forEach(a=>{const d=(new Date(a.data+"T12:00:00").getDay()+6)%7;const l=cur[who][d]=cur[who][d]||[];
     if(l.some(x=>mesmaAtiv(x,a)))return;l.push(a);dias[d]=l;
+    /* a mesma atividade estava em nome do outro: passa a ficar só com quem foi escolhido agora */
+    const lo=(cur[outro]||{})[d];
+    if(lo&&lo.some(x=>mesmaAtiv(x,a))){lo.filter(x=>mesmaAtiv(x,a)).forEach(x=>{if(x.ivl)ignorarGarmin(outro,x.ivl)});cur[outro][d]=diasO[d]=lo.filter(x=>!mesmaAtiv(x,a));nMov++}
     if(wk===state.week.id){nCur++;const day=state.week.dias[d];
      const k=who==="pace"?(a.run&&day.pace.corrida?d+":pace:corrida":d+":pace:treino"):d+":power:treino";
      state.log.chk[k]=true;chg[k]=true}});
    if(wk===state.week.id)state.res=cur;
    /* grava só os dias que mudaram desta pessoa, sem sobrescrever o que o outro aparelho salvou */
-   if(Object.keys(dias).length)saves.push(mergeNow(path,{[who]:dias},cur));
+   if(Object.keys(dias).length)saves.push(mergeNow(path,{[who]:dias,...(Object.keys(diasO).length?{[outro]:diasO}:{})},cur));
   }
   /* marca como feito só o que esta importação marcou, sem reenviar os outros checks */
   if(Object.keys(chg).length)saves.push(saveLog({chk:chg}));
@@ -2799,6 +2814,7 @@ async function salvarRes(){
   const fora=list.filter(a=>mondayOf(a.data)!==state.week.id);
   const resumo=`${list.length} atividade${list.length>1?"s":""} lida${list.length>1?"s":""}. ${nCur} nova${nCur!==1?"s":""} nesta semana, ligada${nCur!==1?"s":""} aos dias e marcada${nCur!==1?"s":""} como feita${nCur!==1?"s":""}.`
    +(fora.length?` ${fora.length} ficou${fora.length>1?"aram":""} em outra semana (${fora.map(a=>fmt(new Date(a.data+"T12:00:00"))).join(", ")}).`:"")
+   +(nMov?` ${nMov} saiu${nMov>1?"ram":""} do perfil ${doDa(outroDe(who))}, onde estava duplicada${nMov>1?"s":""}.`:"")
    +(!nCur&&!fora.length?" Nada novo: já estava salvo.":"");
   render();say(id,resumo+" Salvando…");
   const oks=await Promise.all(saves);
@@ -2834,6 +2850,11 @@ function mesmaAtiv(x,a){
  if(+x.km||+a.km)return Math.abs((+x.km||0)-(+a.km||0))<0.06&&(!sx||!sa||ds<90);
  return !!sx&&!!sa&&ds<90;
 }
+const outroDe=w=>w==="power"?"pace":"power";
+/* atividades do Garmin removidas à mão: a busca automática não traz de novo */
+const P_IG="resultados/v2-ignorados";
+async function igGarmin(){try{const r=await load(P_IG);return {power:(r&&r.power)||[],pace:(r&&r.pace)||[]}}catch(e){return {power:[],pace:[]}}}
+async function ignorarGarmin(w,id){if(!id)return;const ig=await igGarmin();if(ig[w].includes(id))return;ig[w]=[...ig[w],id].slice(-200);return mergeNow(P_IG,{[w]:ig[w]},ig)}
 /* busca no Garmin: bem-estar das últimas 6 semanas e os treinos feitos (manual: desde a semana passada) */
 async function syncGarmin(who,manual){
  const I=state.ivl,id="upl-res";if(I.busy[who])return;I.busy[who]=true;
@@ -2844,8 +2865,9 @@ async function syncGarmin(who,manual){
   I.bem[who]=(r.bemestar||[]).sort((a,b)=>a.data.localeCompare(b.data));lsSet("ivl-bem-"+who,{t:Date.now(),bem:I.bem[who]});
   const sem=state.currentId||state.week.id,desde=manual?addDias(sem,-7):sem;
   const ats=(r.atividades||[]).filter(a=>a.data>=desde&&a.data<=hoje).map(ativDoGarmin);
-  const ja=Object.values(state.res[who]||{}).flat();
-  const novas=ats.filter(a=>!(mondayOf(a.data)===state.week.id&&ja.some(x=>mesmaAtiv(x,a))));
+  const ja=Object.values(state.res[who]||{}).flat(),jaOutro=Object.values(state.res[outroDe(who)]||{}).flat(),ig=await igGarmin();
+  /* não traz de volta o que foi removido à mão, nem o que já está salvo em nome do outro */
+  const novas=ats.filter(a=>!ig[who].includes(a.ivl)&&!(mondayOf(a.data)===state.week.id&&(ja.some(x=>mesmaAtiv(x,a))||jaOutro.some(x=>mesmaAtiv(x,a)))));
   I.aviso[who]=!ats.length&&r.vazias?"O Garmin não repassou os treinos pelo intervals.icu. Continue importando por print.":"";
   if(novas.length&&!state.resDraft){state.resDraft={list:novas,who};await salvarRes()}
   else{if(manual)say(id,ats.length?`Nada novo: os treinos ${doDa(who)} já estavam salvos ✓`:(I.aviso[who]||`Nenhum treino ${doDa(who)} no Garmin desde a semana passada.`));renderRemoto()}
@@ -3159,6 +3181,7 @@ view.addEventListener("click",e=>{
   const w=t.dataset.who,d=+t.dataset.d,l=state.res[w]&&state.res[w][d];if(!l)return;
   const i=l.findIndex(x=>resKey(x)===t.dataset.key);if(i<0)return;
   if(!confirm(`Remover este resultado ${doDa(w)}?`))return;
+  if(l[i].ivl)ignorarGarmin(w,l[i].ivl);/* veio do Garmin: não volta na próxima busca */
   l.splice(i,1);mergeNow(pRes(),{[w]:{[d]:l}},state.res).then(ok=>say("upl-res",ok?"Resultado removido ✓":"Removido só neste aparelho: sem conexão com a nuvem."));
   state.rh.loaded=false;render();return;
  }
@@ -3284,7 +3307,12 @@ view.addEventListener("change",e=>{
  if(e.target.dataset.prfc){const k=e.target.dataset.prfc,fc=parseInt(e.target.value)||0;state.log.prontidao=state.log.prontidao||{};(state.log.prontidao[k]=state.log.prontidao[k]||{}).fc=fc;saveLog({prontidao:{[k]:{fc}}});return}
  if(e.target.dataset.cg)return;
  const k=e.target.dataset.k;
- if(k){setC(k,e.target.checked);if(state.tab==="dia"&&/:(treino|corrida)$/.test(k))render();return}
+ if(k){setC(k,e.target.checked);
+  /* treino feito e "não treinei" não convivem: marcar um desmarca o outro */
+  if(e.target.checked){const [d,w,s]=k.split(":");
+   if((s==="treino"||s==="corrida")&&isC(`${d}:${w}:naofez`))setC(`${d}:${w}:naofez`,false);
+   if(s==="naofez")["treino","corrida"].forEach(x=>{if(isC(`${d}:${w}:${x}`))setC(`${d}:${w}:${x}`,false)})}
+  if(state.tab==="dia"&&/:(treino|corrida|naofez)$/.test(k))render();return}
  const c=e.target.dataset.cfg;if(!c)return;const val=e.target.value.trim();
  if(c==="pace")state.cfg.paces[+e.target.dataset.i]=val;
  if(c==="np")state.cfg.nomes.power=val||"Ewerton";
