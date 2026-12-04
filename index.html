@@ -1515,7 +1515,8 @@ function refeicoesDia(who,d,meals){
 /* "Não treinei hoje": dia perdido por imprevisto. Some quando o treino é marcado como feito */
 function naoFezHTML(who,d){
  if(isC(`${d}:${who}:treino`)||(who==="pace"&&isC(`${d}:pace:corrida`)))return "";
- return ck(`${d}:${who}:naofez`,"Não treinei hoje (imprevisto)");
+ const k=`${d}:${who}`,mt=((state.log.motivo||{})[k])||"";
+ return ck(`${k}:naofez`,"Não treinei hoje (imprevisto)")+(isC(`${k}:naofez`)?`<input type="text" class="motivo" data-motivo="${k}" maxlength="140" value="${esc(mt)}" placeholder="O que aconteceu? (ex.: reunião até tarde, gripe, dor no joelho)" aria-label="Motivo de não ter treinado" style="width:100%;margin:4px 0 8px;font:inherit;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:10px;background:var(--surface,transparent);color:inherit">`:"");
 }
 /* ===== Modo treino: um bloco por vez em tela cheia, com rounds, descanso, EMOM e AMRAP cronometrados ===== */
 const T={s:null,tick:null,wake:null,ac:null};
@@ -1842,7 +1843,7 @@ function avaliar(plan,log,res,who,ateDia){
  /* treinos */
  const tPlan=pa?I:I.filter(i=>D[i].power&&!/opcional/i.test((D[i].power.titulo||"")+" "+(D[i].power.tipo||"")));
  const tDone=tPlan.filter(i=>chk[`${i}:${who}:treino`]),tMiss=tPlan.filter(i=>!chk[`${i}:${who}:treino`]);
- m.push({k:"treino",lbl:pa?"Musculação e funcional":"Treinos",feito:tDone.length,total:tPlan.length,det:tMiss.length?`Faltou: ${tMiss.map(i=>`${AB[i]} (${chk[`${i}:${who}:naofez`]?"não treinou por imprevisto":nm(pa?(D[i].pace[opt[i]||"a"]||D[i].pace.a).titulo:D[i].power.titulo)})`).join(", ")}`:"Todos os treinos do período foram marcados como feitos."});
+ m.push({k:"treino",lbl:pa?"Musculação e funcional":"Treinos",feito:tDone.length,total:tPlan.length,det:tMiss.length?`Faltou: ${tMiss.map(i=>`${AB[i]} (${chk[`${i}:${who}:naofez`]?"não treinou por imprevisto"+(((log&&log.motivo)||{})[`${i}:${who}`]?": "+log.motivo[`${i}:${who}`]:""):nm(pa?(D[i].pace[opt[i]||"a"]||D[i].pace.a).titulo:D[i].power.titulo)})`).join(", ")}`:"Todos os treinos do período foram marcados como feitos."});
  /* corrida (Joanna): sessões feitas e km realizados contra o planejado */
  let kmPlan=0,kmReal=0,longo=null;
  if(pa){
@@ -3324,6 +3325,8 @@ view.addEventListener("change",e=>{
  if(e.target.id==="res-week"){state.rh.sel=e.target.value;render();loadSemRH(e.target.value);return}
  if(e.target.dataset.prfc){const k=e.target.dataset.prfc,fc=parseInt(e.target.value)||0;state.log.prontidao=state.log.prontidao||{};(state.log.prontidao[k]=state.log.prontidao[k]||{}).fc=fc;saveLog({prontidao:{[k]:{fc}}});return}
  if(e.target.dataset.cg)return;
+ /* motivo de não ter treinado: salva ao sair do campo */
+ if(e.target.dataset.motivo){const k=e.target.dataset.motivo,v=e.target.value.trim().slice(0,140);state.log.motivo=state.log.motivo||{};state.log.motivo[k]=v;saveLog({motivo:{[k]:v}});return}
  const k=e.target.dataset.k;
  if(k){setC(k,e.target.checked);
   /* treino feito e "não treinei" não convivem: marcar um desmarca o outro */
@@ -3354,7 +3357,7 @@ document.getElementById("fileIn").addEventListener("change",async e=>{const f=e.
 
 /* Inicialização e Observadores em Tempo Real */
 function applyCfg(c){if(!c)return;if(Array.isArray(c.paces))state.cfg.paces=c.paces;if(c.nomes)state.cfg.nomes={...state.cfg.nomes,...c.nomes};if(c.pesos)state.cfg.pesos={...state.cfg.pesos,...c.pesos};if(typeof c.prova==="string")state.cfg.prova=c.prova;}
-function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},cargas:l.cargas||{}}}
+function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},cargas:l.cargas||{},motivo:l.motivo||{}}}
 
 let unsubWeek=[];
 /* a aba Resultados guarda a semana atual: mantém ela apontando para os dados vivos */
