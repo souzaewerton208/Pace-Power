@@ -611,6 +611,13 @@ body.sheet-aberto{overflow:hidden}
  [data-theme="dark"] .sheet-fundo{background:rgba(0,0,0,.55)}
  [data-theme="dark"] .strip button[aria-pressed="true"] .hoje{color:#FFC2D6}
  [data-theme="dark"] .zc.z1{color:#0D1120}
+/* sono em horas */
+.sono{width:100%;border-radius:var(--r-md);background:var(--surface-2);padding:9px 12px;margin-top:2px}
+.sono-b{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:6px}
+.sono-b button{min-height:40px;border:1px solid var(--line);background:var(--surface);border-radius:8px;font-weight:700;font-size:var(--fs-sm);color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
+.sono-b button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.sono.ok .sono-b button[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.sono.curto .sono-b button[aria-pressed="true"]{background:var(--warn);border-color:var(--warn);color:#fff}
 /* botão do tema (lua no claro, sol no escuro) */
 .bar-in .tema{order:2}
 .tema{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;border:0;background:var(--tint);color:var(--ink);cursor:pointer;flex:none}
@@ -1604,6 +1611,21 @@ function posTreinoHTML(who,d,s,slot){
  const rs=((state.log.resumo||{})[k])||"";
  return `<div class="pos">${rpeHTML(k,slot==="corrida"?"Esforço da corrida":"Esforço do treino",min)}${slot==="corrida"?"":cargaHTML(who,d,s)}${rs?`<p class="resumo-ia"><b>Treinador:</b> ${esc(nm(rs))}</p>`:""}</div>`;
 }
+/* sono da noite em horas (4 ou menos até 9 ou mais). "7h ou mais" continua valendo para a avaliação */
+const SONO_OP=[[4,"4-"],[5,"5"],[6,"6"],[7,"7"],[8,"8"],[9,"9+"]];
+const horasSono=(log,k)=>{const h=+(((log&&log.sono)||{})[k])||0;return h||((log&&log.chk||{})[k+":sono"]?7:0)};
+function sonoHTML(who,d){
+ const k=`${d}:${who}`,h=+((state.log.sono||{})[k])||0,velho=!h&&isC(k+":sono");
+ const g=(state.ivl.bem[who]||[]).find(x=>x.data===addDias(state.week.id,d)&&x.sono),gh=g?Math.round(g.sono/3600*10)/10:0;
+ const txt=h?`<b>${h>=9?"9 h ou mais":h<=4?"4 h ou menos":h+" h"}</b>${h<7?" · abaixo de 7 h":" ✓"}`:velho?"<b>7 h ou mais</b> ✓":"quantas horas?";
+ return `<div class="sono${h>=7||velho?" ok":h?" curto":""}" role="group" aria-label="Horas de sono"><span class="rpe-t">Sono da noite: ${txt}</span>
+  <div class="sono-b">${SONO_OP.map(([v,l])=>`<button data-sono="${k}" data-v="${v}" aria-pressed="${h===v}">${l}</button>`).join("")}</div>
+  ${gh&&!h?`<button class="link" data-sono="${k}" data-v="${Math.max(4,Math.min(9,Math.round(gh)))}" style="font-size:var(--fs-sm);margin-top:4px">Usar do relógio: ${num(gh)} h</button>`:""}</div>`;
+}
+function setSono(k,v){
+ state.log.sono=state.log.sono||{};v=state.log.sono[k]===v?0:v;state.log.sono[k]=v;
+ const ok=v>=7;state.log.chk[k+":sono"]=ok;saveLog({sono:{[k]:v},chk:{[k+":sono"]:ok}});render();
+}
 function addAgua(k,delta){
  state.log.agua=state.log.agua||{};
  const ml=Math.max(0,(+state.log.agua[k]||0)+delta),[d,who]=k.split(":"),ok=ml>=metaAgua(who,+d);
@@ -1684,7 +1706,7 @@ function heroHTML(who,d){
  const P=prontidaoDia(who,d),[pc,pt]=P.s?prontNivel(P.s):["",""];
  const meta=metaAgua(who,d),ml=+((state.log.agua||{})[`${d}:${who}`])||0;
  const meals=who==="power"?DIET_EWERTON.refeicoes:MEALS_JOANNA,mf=meals.filter(m=>isC(`${d}:${who}:${m.k}`)).length;
- const sono=isC(`${d}:${who}:sono`),seq=seqDias(who);
+ const hs=horasSono(state.log,`${d}:${who}`),sono=hs>=7,seq=seqDias(who);
  const tr=dsc?{p:100,t:"folga",ok:1}:feito?{p:100,t:"✓",ok:1}:naofez?{p:0,t:"—"}:{p:0,t:"0%"};
  const an=(p,txt,lbl,ok,alvo)=>`<button class="anel${ok?" ok":""}" ${alvo?`data-ir="${alvo}"`:""}>${anelHTML(p,txt,ok?"":p>=50?"mid":"low")}<span>${lbl}</span></button>`;
  /* corpo pedindo menos: oferece ajustar o treino de hoje com a IA */
@@ -1698,7 +1720,7 @@ function heroHTML(who,d){
    ${an(tr.p,tr.t,run?"Corrida e treino":"Treino",tr.ok)}
    ${an(meta?ml/meta*100:0,meta?num((ml/1000).toFixed(1))+"L":"—","Água",meta&&ml>=meta,"agua")}
    ${an(meals.length?mf/meals.length*100:0,`${mf}/${meals.length}`,"Refeições",meals.length&&mf===meals.length)}
-   ${an(sono?100:0,sono?"✓":"—","Sono 7h+",sono)}</div>
+   ${an(hs?Math.min(100,hs/7*100):0,hs?(hs>=9?"9+":hs<=4?"4-":hs)+"h":"—","Sono",sono)}</div>
   ${pesado?`<div class="ajuste ${P.s<55?"low":""}"><b>Seu corpo está pedindo menos hoje.</b> Quer ajustar o treino?
    <div class="btns"><button class="btn sm" data-act="ajuste-ia" data-who="${who}" data-d="${d}" data-tipo="leve">Versão mais leve</button><button class="btn sm ghost" data-act="ajuste-ia" data-who="${who}" data-d="${d}" data-tipo="mob">Trocar por mobilidade</button><button class="btn sm ghost" data-act="ajuste-ok" data-who="${who}" data-d="${d}">Manter</button></div></div>`:""}
   ${dsc||feito||naofez?"":comecarBtn(who,d,s)}
@@ -1946,7 +1968,7 @@ function powerCard(s,d){
   <div class="stats"><span><b>${+s.min||0}</b> min</span><span>esforço <b>${+s.rpe||0}</b>/10</span>${+s.km?`<span><b>${num(s.km)}</b> km</span>`:""}${kpiChip(s,"power",d)}</div>
   ${ultimaHTML("power",d,s)}${heroVisivel(d)?"":comecarBtn("power",d,s)}${blocos(s,false,"power",d)}${s.nota?`<div class="note">${rich(s.nota,false)}</div>`:""}${realHTML(acts("power",d),+s.km,"power",d)}${state.verDia==="power"?`${acts("power",d).length?"":`<p style="margin:12px 0 0"><button class="link" data-act="imp-res" data-who="power">Importar resultado do relógio</button></p>`}<div class="upl" id="upl-res"></div>${resDraftHTML()}`:""}`}</div>
   <div class="checks"><p class="t">Recuperação e alimentação (${esc(NP())})</p><div class="chk">
-   ${ck(d+":power:treino","Treino feito")+naoFezHTML("power",d)+ck(d+":power:sono","Dormiu 7h ou mais")}${posTreinoHTML("power",d,s,"treino")}${aguaHTML("power",d)}
+   ${ck(d+":power:treino","Treino feito")+naoFezHTML("power",d)}${sonoHTML("power",d)}${posTreinoHTML("power",d,s,"treino")}${aguaHTML("power",d)}
    ${refeicoesDia("power",d,DIET_EWERTON.refeicoes)}
   </div></div></article>`;
 }
@@ -1971,7 +1993,7 @@ function optCard(p,d){
   <div class="stats"><span><b>${+s.min||0}</b> min</span><span>esforço <b>${+s.rpe||0}</b>/10</span>${kpiChip(s,"pace",d)}</div>
   ${ultimaHTML("pace",d,s)}${heroVisivel(d)?"":comecarBtn("pace",d,s)}${blocos(s,true,"pace",d)}${s.nota?`<div class="note">${rich(s.nota,true)}</div>`:""}${realHTML(acts("pace",d).filter(a=>!a.run||!run),0,"pace",d)}`}</div>
   <div class="checks"><p class="t">Recuperação e nutrição (${esc(NA())})</p><div class="chk">
-   ${ck(d+":pace:treino",run?"Complemento feito":"Treino feito")+naoFezHTML("pace",d)+ck(d+":pace:sono","Dormiu 7h ou mais")}${posTreinoHTML("pace",d,s,"treino")}${aguaHTML("pace",d)}
+   ${ck(d+":pace:treino",run?"Complemento feito":"Treino feito")+naoFezHTML("pace",d)}${sonoHTML("pace",d)}${posTreinoHTML("pace",d,s,"treino")}${aguaHTML("pace",d)}
    ${refeicoesDia("pace",d,MEALS_JOANNA)}</div></div></article>`;
 }
 
@@ -2199,7 +2221,8 @@ function avaliar(plan,log,res,who,ateDia){
  m.push({k:"dieta",lbl:"Alimentação (refeições do plano)",feito:ref,total:refT,det:`${ref} de ${refT} refeições marcadas.${off.length?` Fora da dieta: ${off.map(i=>AB[i]).join(", ")}.`:""}${parc.length?` Parcial: ${parc.map(i=>AB[i]).join(", ")}.`:""}`});
  const ag=I.filter(i=>chk[`${i}:${who}:agua`]).length,so=I.filter(i=>chk[`${i}:${who}:sono`]).length;
  m.push({k:"agua",lbl:"Água: meta batida",feito:ag,total:nd,un:"dias",det:`Meta batida em ${ag} de ${nd} dias.`});
- m.push({k:"sono",lbl:"Sono de 7h ou mais",feito:so,total:nd,un:"dias",det:`${so} de ${nd} noites com 7h ou mais.`});
+ const hsI=I.map(i=>horasSono(log,`${i}:${who}`)).filter(Boolean),curtas=I.filter(i=>{const h=horasSono(log,`${i}:${who}`);return h&&h<7});
+ m.push({k:"sono",lbl:"Sono de 7h ou mais",feito:so,total:nd,un:"dias",det:`${so} de ${nd} noites com 7h ou mais.${hsI.length?` Média de ${num((sum(hsI)/hsI.length).toFixed(1))} h nas noites registradas.`:""}${curtas.length?` Noites curtas: ${curtas.map(i=>`${AB[i]} (${horasSono(log,`${i}:${who}`)} h)`).join(", ")}.`:""}`});
  m.forEach(x=>{x.pct=x.total?Math.round(x.feito/x.total*100):0;if(x.k==="km")x.pct=Math.round(Math.min(x.feito/x.total,2)*100)});
  /* nota geral ponderada: treino pesa mais; volume de corrida conta pelo quanto ficou perto de 100% */
  const peso={treino:pa?25:40,corrida:25,km:10,dieta:pa?20:30,agua:pa?10:15,sono:pa?10:15},adh=x=>x.k==="km"?Math.max(0,100-Math.abs(100-x.pct)):Math.min(100,x.pct);
@@ -3518,6 +3541,7 @@ view.addEventListener("click",e=>{
  if(t.dataset.go!==undefined){state.dia=+t.dataset.go;state.editing=null;state.tab="dia";render();scrollTo(0,0);return}
  if(t.dataset.agua){addAgua(t.dataset.agua,+t.dataset.ml||0);return}
  if(t.dataset.rpe){setRpe(t.dataset.rpe,+t.dataset.v);return}
+ if(t.dataset.sono){setSono(t.dataset.sono,+t.dataset.v);return}
  if(t.dataset.pr){setPront(t.dataset.pr,t.dataset.q,+t.dataset.v);return}
  /* importação de resultados: escolher o dono, salvar ou cancelar; remover resultado lançado errado */
  if(t.dataset.resDono!==undefined){if(state.resDraft){state.resDraft.who=t.dataset.resDono==="power"?"power":"pace";render()}return}
@@ -3723,7 +3747,7 @@ document.getElementById("fileIn").addEventListener("change",async e=>{const f=e.
 
 /* Inicialização e Observadores em Tempo Real */
 function applyCfg(c){if(!c)return;if(Array.isArray(c.paces))state.cfg.paces=c.paces;if(c.nomes)state.cfg.nomes={...state.cfg.nomes,...c.nomes};if(c.pesos)state.cfg.pesos={...state.cfg.pesos,...c.pesos};if(typeof c.prova==="string")state.cfg.prova=c.prova;}
-function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},cargas:l.cargas||{},motivo:l.motivo||{},resumo:l.resumo||{}}}
+function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},cargas:l.cargas||{},motivo:l.motivo||{},resumo:l.resumo||{},sono:l.sono||{}}}
 
 let unsubWeek=[];
 /* a aba Resultados guarda a semana atual: mantém ela apontando para os dados vivos */
