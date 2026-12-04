@@ -17,6 +17,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..100,400..900;1,62..100,900&display=swap" rel="stylesheet">
+<script>
+/* tema claro ou escuro: escolha salva neste aparelho; sem escolha, segue o celular. Roda antes de desenhar, sem piscar. */
+(function(){
+ var mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
+ function salvo(){try{return localStorage.getItem("pp-tema")}catch(e){return null}}
+ function aplicar(){var t=salvo()||(mq&&mq.matches?"dark":"light");document.documentElement.setAttribute("data-theme",t);
+  var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",t==="dark"?"#0D1120":"#EEF1F7");m[i].removeAttribute("media")}}
+ aplicar();
+ if(mq&&mq.addEventListener)mq.addEventListener("change",function(){if(!salvo())aplicar()});
+ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("#tema");if(!b)return;
+  var novo=document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";try{localStorage.setItem("pp-tema",novo)}catch(err){}aplicar()});
+ document.addEventListener("DOMContentLoaded",aplicar);
+})();
+</script>
 <style>
 /* Design Tokens - Tema Claro Fixo para máxima legibilidade */
 :root{
@@ -584,8 +598,8 @@ body.sheet-aberto{overflow:hidden}
   --bad:#C0392B; --water:#2F80C9; --tr-bg:#16204A; --sel:linear-gradient(160deg,#16204A,#26306B);
   --hit:44px;
 }
-@media (prefers-color-scheme:dark){
- :root{
+/* tema escuro: o app marca <html data-theme="dark"> (segue o celular até a pessoa escolher no botão da lua) */
+ :root[data-theme="dark"]{
   color-scheme:dark;
   --bg:#0D1120; --surface:#161B2E; --surface-2:#1D2338; --ink:#E9ECF6; --muted:#9AA3C0; --line:#2B3352; --line-2:#232A45;
   --power:#8F87FF; --power-soft:#272456; --pace:#FF6F9F; --pace-soft:#47192C;
@@ -593,11 +607,15 @@ body.sheet-aberto{overflow:hidden}
   --tr-bg:#0A0E1B; --sel:linear-gradient(160deg,#3B2FD9,#26306B);
   --shadow:0 1px 0 rgba(255,255,255,.03),0 10px 26px -16px rgba(0,0,0,.8); --tint:color-mix(in srgb,var(--ink) 8%,transparent);
  }
- .strip button[aria-pressed="true"]{box-shadow:0 8px 18px -10px rgba(59,47,217,.7)}
- .sheet-fundo{background:rgba(0,0,0,.55)}
- .strip button[aria-pressed="true"] .hoje{color:#FFC2D6}
- .zc.z1{color:#0D1120}
-}
+ [data-theme="dark"] .strip button[aria-pressed="true"]{box-shadow:0 8px 18px -10px rgba(59,47,217,.7)}
+ [data-theme="dark"] .sheet-fundo{background:rgba(0,0,0,.55)}
+ [data-theme="dark"] .strip button[aria-pressed="true"] .hoje{color:#FFC2D6}
+ [data-theme="dark"] .zc.z1{color:#0D1120}
+/* botão do tema (lua no claro, sol no escuro) */
+.bar-in .tema{order:2}
+.tema{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;border:0;background:var(--tint);color:var(--ink);cursor:pointer;flex:none}
+.tema svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tema .sol{display:none} [data-theme="dark"] .tema .sol{display:block} [data-theme="dark"] .tema .lua{display:none}
 /* toque com o dedo (mínimo de 44 px, como a Apple recomenda) */
 .chk label{min-height:var(--hit)} .chk input{width:20px;height:20px}
 .pq-b button{min-width:40px;min-height:40px}
@@ -661,6 +679,7 @@ body.sheet-aberto{overflow:hidden}
     <div class="wk" id="wk"></div>
     <div class="race" id="race"></div>
     <div class="sync" id="sync" title="Status da sincronização"><i></i><span>Conectando</span></div>
+    <button class="tema" id="tema" aria-label="Trocar entre tema claro e escuro" title="Tema claro ou escuro"><svg class="lua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
     <button class="eu-chip" id="eu-chip" data-sheet="eu" aria-label="Quem está usando este celular"></button>
   </div>
   <nav class="tabs notranslate" translate="no" role="tablist" id="tabs">
