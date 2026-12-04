@@ -2669,7 +2669,7 @@ const acts=(w,d)=>(state.res[w]&&state.res[w][d])||[];
 const resKey=x=>[x.data,x.km,x.tempo].join("|");
 function realHTML(list,planKm,who,d){
  return list.map(a=>{const diff=planKm&&+a.km?(+a.km-planKm):null;
-  return `<div class="real"><p class="t">Realizado${a.fonte?` (${esc(a.fonte)})`:""}${a.titulo?`: ${esc(a.titulo)}`:""}${who?` <button class="link" style="float:right;color:var(--muted)" data-act="del-res" data-who="${who}" data-d="${d}" data-key="${esc(resKey(a))}">Remover</button>`:""}</p>
+  return `<div class="real"><p class="t">Realizado${a.fonte?` (${esc(a.fonte)})`:""}${a.titulo?`: ${esc(a.titulo)}`:""}${who?` <span style="float:right"><button class="link" style="color:var(--muted)" data-act="mov-res" data-who="${who}" data-d="${d}" data-key="${esc(resKey(a))}">É ${doDa(outroDe(who))}</button> · <button class="link" style="color:var(--muted)" data-act="del-res" data-who="${who}" data-d="${d}" data-key="${esc(resKey(a))}">Remover</button></span>`:""}</p>
   <div class="stats">${+a.km?`<span><b>${num((+a.km).toFixed(2))}</b> km</span>`:""}${a.tempo?`<span><b>${esc(a.tempo)}</b></span>`:""}${a.pace?`<span>pace <b>${esc(a.pace)}</b>/km</span>`:""}${a.fc?`<span>FC média <b>${esc(a.fc)}</b></span>`:""}</div>
   ${diff!==null?`<div class="cmp">${Math.abs(diff)<0.05?"Distância igual à planejada":(diff>0?"+":"−")+num(Math.abs(diff).toFixed(2))+" km em relação ao planejado"}</div>`:""}</div>`}).join("");
 }
@@ -3177,6 +3177,24 @@ view.addEventListener("click",e=>{
  if(t.dataset.resDono!==undefined){if(state.resDraft){state.resDraft.who=t.dataset.resDono==="power"?"power":"pace";render()}return}
  if(t.dataset.act==="res-salvar"){salvarRes();return}
  if(t.dataset.act==="res-cancelar"){state.resDraft=null;say("upl-res","Importação cancelada. Nada foi salvo.");render();return}
+ /* "É do Ewerton / É da Joanna": o relógio é dividido, então passa a atividade para o perfil certo,
+    com o "feito" junto, e a busca do Garmin não devolve ela para o perfil de antes */
+ if(t.dataset.act==="mov-res"){
+  const w=t.dataset.who,o=outroDe(w),d=+t.dataset.d,l=state.res[w]&&state.res[w][d];if(!l)return;
+  const i=l.findIndex(x=>resKey(x)===t.dataset.key);if(i<0)return;
+  const a=l.splice(i,1)[0];
+  state.res[o]=state.res[o]||{};const lo=state.res[o][d]=state.res[o][d]||[];
+  if(!lo.some(x=>mesmaAtiv(x,a)))lo.push(a);
+  if(a.ivl)ignorarGarmin(w,a.ivl);
+  const day=state.week.dias[d],slot=x=>x==="pace"?(a.run&&day&&day.pace.corrida?"corrida":"treino"):"treino",chg={};
+  /* quem ficou sem atividade nesse dia deixa de ter o treino marcado como feito; quem recebeu passa a ter */
+  if(!l.some(x=>slot(w)==="corrida"?x.run:!x.run||w==="power")&&isC(`${d}:${w}:${slot(w)}`)){state.log.chk[`${d}:${w}:${slot(w)}`]=false;chg[`${d}:${w}:${slot(w)}`]=false}
+  state.log.chk[`${d}:${o}:${slot(o)}`]=true;chg[`${d}:${o}:${slot(o)}`]=true;
+  if(state.log.chk[`${d}:${o}:naofez`]){state.log.chk[`${d}:${o}:naofez`]=false;chg[`${d}:${o}:naofez`]=false}
+  Promise.all([mergeNow(pRes(),{[w]:{[d]:l},[o]:{[d]:lo}},state.res),saveLog({chk:chg})])
+   .then(oks=>say("upl-res",`Passou para o perfil ${doDa(o)} ✓`+(oks.every(Boolean)?"":" (só neste aparelho: sem conexão com a nuvem)")));
+  state.rh.loaded=false;render();return;
+ }
  if(t.dataset.act==="del-res"){
   const w=t.dataset.who,d=+t.dataset.d,l=state.res[w]&&state.res[w][d];if(!l)return;
   const i=l.findIndex(x=>resKey(x)===t.dataset.key);if(i<0)return;
