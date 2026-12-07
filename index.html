@@ -616,6 +616,7 @@ body.sheet-aberto{overflow:hidden}
 .sono-b{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:6px}
 .sono-b button{min-height:40px;border:1px solid var(--line);background:var(--surface);border-radius:8px;font-weight:700;font-size:var(--fs-sm);color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
 .sono-b button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.folga-b{grid-template-columns:1fr 1fr;margin:6px 0 0}
 .sono.ok .sono-b button[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
 .sono.curto .sono-b button[aria-pressed="true"]{background:var(--warn);border-color:var(--warn);color:#fff}
 /* botão do tema (lua no claro, sol no escuro) */
@@ -1657,12 +1658,18 @@ function refeicoesDia(who,d,meals){
  return `<details class="refeicoes${tudo?" ok":""}" ${keep(`ref-${who}-${d}`)}><summary><span>Refeições do plano</span><b>${feitas} de ${meals.length}${tudo?" ✓":""}</b></summary>
   <div class="chk">${meals.map(m=>ck(`${d}:${who}:${m.k}`,`${m.h} ${m.n}`)).join("")}</div></details>`;
 }
-/* "Não treinei hoje": dia perdido por imprevisto. Some quando o treino é marcado como feito */
+/* "Não treinei hoje": por imprevisto ou porque escolheu descansar (cansaço). Some quando o treino é marcado como feito.
+   O tipo fica em chk "<dia>:<quem>:descansei" (true = escolheu descansar) e entra na análise e na geração da semana */
 function naoFezHTML(who,d){
  if(isC(`${d}:${who}:treino`)||(who==="pace"&&isC(`${d}:pace:corrida`)))return "";
- const k=`${d}:${who}`,mt=((state.log.motivo||{})[k])||"";
- return ck(`${k}:naofez`,"Não treinei hoje (imprevisto)")+(isC(`${k}:naofez`)?`<input type="text" class="motivo" data-motivo="${k}" maxlength="140" value="${esc(mt)}" placeholder="O que aconteceu? (ex.: reunião até tarde, gripe, dor no joelho)" aria-label="Motivo de não ter treinado" style="width:100%;margin:4px 0 8px;font:inherit;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:10px;background:var(--surface,transparent);color:inherit">`:"");
+ const k=`${d}:${who}`,mt=((state.log.motivo||{})[k])||"",desc=isC(`${k}:descansei`);
+ if(!isC(`${k}:naofez`))return ck(`${k}:naofez`,"Não treinei hoje");
+ return ck(`${k}:naofez`,"Não treinei hoje")+`<div class="sono-b folga-b" role="group" aria-label="Por que não treinou">
+   <button data-folga="${k}" data-v="imprevisto" aria-pressed="${!desc}">Imprevisto</button><button data-folga="${k}" data-v="descanso" aria-pressed="${desc}">Resolvi descansar</button></div>
+  <input type="text" class="motivo" data-motivo="${k}" maxlength="140" value="${esc(mt)}" placeholder="${desc?"Como você está? (opcional, ex.: cansado, pernas pesadas, dormi mal)":"O que aconteceu? (ex.: reunião até tarde, gripe, dor no joelho)"}" aria-label="${desc?"Como está se sentindo":"Motivo de não ter treinado"}" style="width:100%;margin:6px 0 8px;font:inherit;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:10px;background:var(--surface,transparent);color:inherit">`;
 }
+/* texto de um dia sem treino para análises e para a IA */
+const folgaTxt=(log,d,w)=>{const c=(log&&log.chk)||{},m=((log&&log.motivo)||{})[`${d}:${w}`];return (c[`${d}:${w}:descansei`]?"descansou por escolha (cansaço)":"não treinou por imprevisto")+(m?": "+m:"")};
 /* ===== Tela Hoje: resumo de cada um no topo ===== */
 const heroVisivel=d=>d===todayIdx()&&state.week.id===state.currentId;
 const sessaoDe=(who,d)=>{const day=state.week.dias[d];return who==="power"?day.power:(day.pace[opt(d)]||day.pace.a)};
@@ -2205,7 +2212,7 @@ function avaliar(plan,log,res,who,ateDia){
  /* treinos */
  const tPlan=pa?I:I.filter(i=>D[i].power&&!/opcional/i.test((D[i].power.titulo||"")+" "+(D[i].power.tipo||"")));
  const tDone=tPlan.filter(i=>chk[`${i}:${who}:treino`]),tMiss=tPlan.filter(i=>!chk[`${i}:${who}:treino`]);
- m.push({k:"treino",lbl:pa?"Musculação e funcional":"Treinos",feito:tDone.length,total:tPlan.length,det:tMiss.length?`Faltou: ${tMiss.map(i=>`${AB[i]} (${chk[`${i}:${who}:naofez`]?"não treinou por imprevisto"+(((log&&log.motivo)||{})[`${i}:${who}`]?": "+log.motivo[`${i}:${who}`]:""):nm(pa?(D[i].pace[opt[i]||"a"]||D[i].pace.a).titulo:D[i].power.titulo)})`).join(", ")}`:"Todos os treinos do período foram marcados como feitos."});
+ m.push({k:"treino",lbl:pa?"Musculação e funcional":"Treinos",feito:tDone.length,total:tPlan.length,det:tMiss.length?`Faltou: ${tMiss.map(i=>`${AB[i]} (${chk[`${i}:${who}:naofez`]?folgaTxt(log,i,who):nm(pa?(D[i].pace[opt[i]||"a"]||D[i].pace.a).titulo:D[i].power.titulo)})`).join(", ")}`:"Todos os treinos do período foram marcados como feitos."});
  /* corrida (Joanna): sessões feitas e km realizados contra o planejado */
  let kmPlan=0,kmReal=0,longo=null;
  if(pa){
@@ -2614,7 +2621,7 @@ function resumo(){const D=state.week.dias,c=(w,k)=>D.filter((_,i)=>isC(`${i}:${w
  const mealsPa=D.reduce((a,_,i)=>a+MEALS_JOANNA.filter(m=>isC(`${i}:pace:${m.k}`)).length,0);
  const mealsPo=D.reduce((a,_,i)=>a+DIET_EWERTON.refeicoes.filter(m=>isC(`${i}:power:${m.k}`)).length,0);
  const N=D.length;
- return `Power fez ${c("power","treino")} de ${N} treinos. Pace fez ${D.filter((d,i)=>d.pace.corrida&&isC(i+":pace:corrida")).length} de ${D.filter(d=>d.pace.corrida).length} corridas e ${c("pace","treino")} de ${N} sessões complementares. Sono 7h+: Power ${c("power","sono")}, Pace ${c("pace","sono")} dias. Refeições: Power ${mealsPo} de ${DIET_EWERTON.refeicoes.length*N}, Pace ${mealsPa} de ${MEALS_JOANNA.length*N}.`}
+ return `Power fez ${c("power","treino")} de ${N} treinos. Pace fez ${D.filter((d,i)=>d.pace.corrida&&isC(i+":pace:corrida")).length} de ${D.filter(d=>d.pace.corrida).length} corridas e ${c("pace","treino")} de ${N} sessões complementares. Sono 7h+: Power ${c("power","sono")}, Pace ${c("pace","sono")} dias. Refeições: Power ${mealsPo} de ${DIET_EWERTON.refeicoes.length*N}, Pace ${mealsPa} de ${MEALS_JOANNA.length*N}. ${["power","pace"].map(w=>{const f=D.map((_,i)=>isC(`${i}:${w}:naofez`)?`${DIAS[i]} ${folgaTxt(state.log,i,w)}`:"").filter(Boolean);return f.length?`Dias sem treino do ${w==="power"?"Power":"Pace"}: ${f.join("; ")}.`:""}).filter(Boolean).join(" ")}`}
 
 /* ===== Treinos individuais: refazer só de um atleta ===== */
 const SESSAO_SPEC=`Sessao: {"titulo","desc":"1 frase simples explicando o objetivo do treino","tipo","min":número (tempo real pelo KPI),"rpe":1-10,"km":número,"zonas":[5 números, minutos em Z1..Z5 só do trabalho aeróbico],"blocos":[{"nome","voltas":número (1 se não for circuito),"modo":"series" (todas as séries de um exercício antes de passar ao próximo) | "circuito" (exercícios em sequência, um atrás do outro, descanso só ao fim da volta) | "superserie" (pares sem pausa) | "emom" | "amrap" (vazio em aquecimento e mobilidade),"como":"1 frase dizendo como executar o bloco, ex.: 'faça os 4 em sequência sem pausa e descanse 90 s ao fim de cada volta'","itens":[{"t":"exercício com séries, repetições ou tempo","d":"1 frase curta e clara de como executar o movimento, para um leigo não interpretar errado","series":número,"reps":número (0 se for por tempo),"seg":segundos de trabalho por série quando for por tempo (ex.: prancha 40, bike 600),"desc":segundos de descanso depois de cada série,"lados":2 se for unilateral feito dos dois lados, senão 1,"carga":"carga sugerida concreta: % do 1RM, kg (ex.: 'halteres de 10 a 12 kg cada', 'kettlebell 16 kg'), ou 'peso do corpo', sempre com quantas repetições devem sobrar (RIR)","principal":true SOMENTE no exercício-chave do dia}]}],"nota":"texto curto ou vazio"}. EXERCÍCIO PRINCIPAL: em toda sessão de força ou musculação marque exatamente 1 item com "principal":true (o levantamento mais importante, com séries e repetições, fora de circuito, ex.: agachamento, levantamento terra, supino, hip thrust); é nele que o atleta registra a carga. CARGA: todo exercício com carga externa precisa de "carga"; quando houver carga registrada no histórico, prescreva o principal em kg. MODO: todo bloco de treino precisa de "modo" e "como", deixando claro se os exercícios são feitos em sequência ou por séries. DOSE EM TUDO (obrigatório, do aquecimento até o último bloco, inclusive ativação, mobilidade e volta à calma): todo bloco tem "voltas" com o número de rounds (1 quando for por séries) e todo exercício tem "series" e "reps" (ou "seg") preenchidos com números; o texto "t" também traz a dose, ex.: "3 × 10 agachamento goblet", "10 polichinelos", "Bike 5 min". Nunca use "à vontade", "até a falha", "alguns minutos" ou "algumas repetições" sem número. ESTRUTURA (sessões de força e funcional; o domingo regenerativo fica de fora): depois do aquecimento, de 4 a 6 blocos de trabalho e de 8 a 10 exercícios no total. Volume médio de 4 rounds: 4 séries por exercício nos blocos por séries e 4 voltas nos circuitos (varie entre 3 e 5). Varie o tipo de bloco dentro da sessão e ao longo da semana (por séries, superséries, circuito, EMOM, AMRAP): cada sessão com pelo menos 2 tipos de bloco, nunca a mesma estrutura em dois dias seguidos e pelo menos 4 tipos de bloco diferentes na semana de cada atleta. Para caber na faixa de tempo, ajuste repetições e descansos, sem tirar exercícios.`;
@@ -2679,8 +2686,9 @@ function evolucaoIA(who){
    const cargas=Object.entries(lg.cargas||{}).filter(([k])=>k.split(":")[1]===who).map(([,c])=>c&&c.ex?`${c.ex} ${num(c.kg)} kg × ${c.reps}`:"").filter(Boolean);
    const ds=Object.entries(lg.dietStatus||{}).filter(([k,v])=>k.split(":")[1]===who&&v).map(([,v])=>v);
    const obs=Object.entries(lg.dietObs||{}).filter(([k,v])=>k.split(":")[1]===who&&v).map(([,v])=>v).slice(0,3);
+   const fol=Object.keys(lg.chk||{}).filter(k=>{const [,w,s]=k.split(":");return w===who&&s==="naofez"&&lg.chk[k]}).map(k=>k.split(":")[0]),folEsc=fol.filter(d=>(lg.chk||{})[`${d}:${who}:descansei`]).length;
    const dm=media(dif);
-   return `- ${h.nome||id}${id===state.week.id?" (semana atual, em andamento)":""}: treinos feitos ${pct(who==="power"?st.adPo:st.adPa)}; carga sRPE ${cg.total}; esforço real ${dif.length?`${dm>0?"+":""}${dm.toFixed(1)} em relação ao planejado (${dif.length} sessões)`:"não registrado"}; prontidão média ${pr.length?Math.round(media(pr)):"não registrada"}; `
+   return `- ${h.nome||id}${id===state.week.id?" (semana atual, em andamento)":""}: treinos feitos ${pct(who==="power"?st.adPo:st.adPa)}; ${fol.length?`dias sem treino ${fol.length} (${folEsc} descanso por cansaço, ${fol.length-folEsc} imprevisto); `:""}carga sRPE ${cg.total}; esforço real ${dif.length?`${dm>0?"+":""}${dm.toFixed(1)} em relação ao planejado (${dif.length} sessões)`:"não registrado"}; prontidão média ${pr.length?Math.round(media(pr)):"não registrada"}; `
     +(who==="pace"?`corridas ${st.runsDone} de ${st.runs}, ${num(st.kmPa.toFixed(1))} km importados; `:`${num(st.kmPo.toFixed(1))} km importados; `)
     +`sono 7h+ em ${who==="power"?st.sonoPo:st.sonoPa} dias; dieta ${ds.length?`${ds.filter(x=>x==="ok").length} dias seguida, ${ds.filter(x=>x==="partial").length} parcial, ${ds.filter(x=>x==="off").length} fora`:"sem registro"}${obs.length?` (obs.: ${obs.join(" / ")})`:""}; cargas do principal: ${cargas.join(", ")||"não registradas"}`;
   });
@@ -2688,6 +2696,27 @@ function evolucaoIA(who){
   return `EVOLUÇÃO do "${who}" (da semana mais antiga para a atual):\n${linhas.join("\n")}${rel?"\n"+rel:""}`;
  }catch(e){return ""}
 }
+/* ===== Variedade: o que cada atleta já fez nas últimas semanas, para a IA trocar exercícios e formatos ===== */
+const nomeVar=t=>String(t||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/^[\s\d×x*,.:'"\/+-]+(min|seg|s|m|km|reps?|repetições)?\s+/,"").replace(/\s+\d.*$/,"").replace(/\s+/g," ").trim();
+const sessoesDe=(w,who)=>!w||!Array.isArray(w.dias)?[]:w.dias.flatMap(d=>!d?[]:who==="power"?[d.power]:[d.pace&&d.pace.a,d.pace&&d.pace.b]).filter(s=>s&&!descanso(s));
+const exerciciosDe=(w,who)=>new Set(sessoesDe(w,who).flatMap(s=>(s.blocos||[]).filter(b=>!/aquec|mobilidade|volta à calma|alongamento/i.test(b.nome||"")).flatMap(b=>(b.itens||[]).map(i=>nomeVar(typeof i==="string"?i:i&&i.t)))).filter(n=>n.length>2&&!/^(alongamento|mobilidade|respiração)/.test(n)));
+function semanasRecentes(n){
+ const ws=Object.entries(state.hist||{}).filter(([id,h])=>h&&h.plan&&Array.isArray(h.plan.dias)&&id<state.week.id).sort((a,b)=>a[0].localeCompare(b[0])).slice(-(n-1)).map(([,h])=>h.plan);
+ return [...ws,state.week];
+}
+function variedadeIA(who){
+ try{
+  const ws=semanasRecentes(4),cont={};
+  ws.forEach(w=>exerciciosDe(w,who).forEach(n=>{cont[n]=(cont[n]||0)+1}));
+  const ult=exerciciosDe(state.week,who);
+  const lista=Object.entries(cont).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,90).map(([n,c])=>`${n}${ult.has(n)?"*":""} (${c})`);
+  const modos=sessoesDe(state.week,who).map((s,i)=>(s.blocos||[]).map(b=>b.modo).filter(Boolean).join("+")).filter(Boolean);
+  return lista.length?`EXERCÍCIOS JÁ USADOS pelo "${who}" nas últimas ${ws.length} semanas (entre parênteses, em quantas semanas apareceu; * = está na semana atual): ${lista.join(", ")}.${modos.length?` Formatos de bloco da semana atual, dia a dia: ${modos.join(" | ")}.`:""}`:"";
+ }catch(e){return ""}
+}
+const VARIEDADE_SPEC=`VARIEDADE (obrigatório, os atletas pediram treinos mais diversificados): 1) nos acessórios, fortalecimento, core, pliometria e condicionamento, pelo menos METADE dos exercícios de cada atleta deve ser NOVA, ou seja, fora da lista EXERCÍCIOS JÁ USADOS; nenhum exercício marcado com * pode aparecer em mais de um dia da semana nova, e nenhum exercício que já apareceu em 3 semanas pode voltar agora. 2) Os levantamentos principais podem se manter dentro do bloco de 4 semanas para a carga progredir; no bloco seguinte, troque a variação (ex.: agachamento livre → frontal → búlgaro pesado). 3) Varie o aquecimento e os estímulos (força, potência, resistência muscular, engine, simulação de Hyrox) e os formatos (por séries, superséries, circuito, EMOM, AMRAP, for time, escada, intervalado, chipper), sem repetir no mesmo dia da semana o formato usado na semana atual. 4) Para trocar, use o repertório do perfil e equivalentes seguros do mesmo padrão de movimento (agachar, dobrar o quadril, empurrar, puxar, carregar, unilateral, antirrotação), sempre respeitando o que é proibido para cada atleta. 5) A biblioteca do treinador é referência: pode usar um treino dela, mas não a mesma sessão em semanas seguidas, e troque parte dos acessórios para variar.`;
+/* quanto da semana nova é novidade em relação à semana atual (0 a 100) */
+function pctNovos(nova,who){const a=exerciciosDe(nova,who),b=exerciciosDe(state.week,who);if(!a.size)return null;let n=0;a.forEach(x=>{if(!b.has(x))n++});return Math.round(n/a.size*100)}
 /* aprendizados guardados das semanas anteriores (o que funcionou, o que não funcionou) */
 function memoriaIA(who){
  const l=((state.memoria||{})[who]||[]).slice(0,10);
@@ -2707,7 +2736,7 @@ async function contextoEvolucao(soDe){
  }catch(e){return ""}
 }
 /* regra do ciclo, pedida em toda geração */
-const CICLO_SPEC=`CICLO DE EVOLUÇÃO (obrigatório): antes de montar, compare o planejado com o realizado na EVOLUÇÃO e na MEMÓRIA DO TREINADOR. Esforço real acima do planejado, prontidão baixa ou treinos não feitos pedem segurar volume ou intensidade, ou trocar por exercícios que caibam melhor na rotina; esforço abaixo do planejado, boa adesão e cargas subindo permitem progredir. Repita o que funcionou e mude o que não funcionou.`;
+const CICLO_SPEC=`CICLO DE EVOLUÇÃO (obrigatório): antes de montar, compare o planejado com o realizado na EVOLUÇÃO e na MEMÓRIA DO TREINADOR. Esforço real acima do planejado, prontidão baixa ou treinos não feitos pedem segurar volume ou intensidade, ou trocar por exercícios que caibam melhor na rotina; esforço abaixo do planejado, boa adesão e cargas subindo permitem progredir. Dias de descanso por escolha (cansaço) em 2 ou mais dias da semana pedem segurar o volume (cerca de 10 a 15% menos) e checar sono e recuperação; dia perdido por imprevisto não indica fadiga. Repita o que funcionou e mude o que não funcionou.`;
 /* guarda os aprendizados novos (os mais recentes primeiro, até 12 por atleta) */
 function salvarAprendizados(apr,semana){
  if(!apr||typeof apr!=="object")return;
@@ -2790,6 +2819,7 @@ ${JSON.stringify(contextoParte(who))}
 
 ${analiseAnterior}
 ${CICLO_SPEC}
+${!op&&!pedido?variedadeIA(who)+"\n"+VARIEDADE_SPEC:""}
 
 Responda APENAS com JSON: {"ajustes":"1 a 3 frases dizendo o que mudou por causa dos dados da EVOLUÇÃO e da MEMÓRIA","aprendizados":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para este atleta"],"dias":[7 itens, segunda a domingo]}, cada item de "dias" no formato ${forma}. ${op?CORRIDA_SPEC+" ":""}${SESSAO_SPEC}. Escreva em português do Brasil e cite zonas como Z1, Z2 etc.`;
  btn.disabled=true;stop.hidden=false;st.textContent=`Refazendo os treinos ${doDa(who)}. Pode levar um ou dois minutos…`;ctl=new AbortController();
@@ -2945,7 +2975,10 @@ ${memoriaIA("pace")}
 ${analiseAnterior}
 ${CICLO_SPEC}
 Resultados importados (realizado): ${["pace","power"].map(w=>state.week.dias.map((_,i)=>acts(w,i).map(a=>`${w} ${DIAS[i]}: ${a.titulo||a.tipo} ${a.km||0} km ${a.tempo||""} pace ${a.pace||"-"} FC ${a.fc||"-"}`).join("; ")).filter(Boolean).join("; ")).filter(Boolean).join("; ")||"nenhum"}
-Biblioteca de treinos do treinador (prefira usar e adaptar estes treinos, mantendo os exercícios e ajustando cargas e volume; se usar um, copie os blocos dele):
+${variedadeIA("power")}
+${variedadeIA("pace")}
+${VARIEDADE_SPEC}
+Biblioteca de treinos do treinador (pode usar e adaptar estes treinos, ajustando cargas e volume e respeitando a VARIEDADE):
 ${libForPrompt()}
 Ajustes pedidos: ${ajustesTxt||"nenhum"}
 
@@ -2963,7 +2996,7 @@ Responda APENAS com um objeto JSON: {"id":"${nextId(state.week.id)}","nome":"Sem
   w.dias.forEach(d=>[d.power,d.pace.a,d.pace.b].forEach(fixMin));
   if(!runs.length)w.semCorridas=true;
   if(auto){state.draft=w;await usar();aviso(`${w.nome} pronta ✓ ${runs.length?"":"Quando a planilha de corrida chegar, envie em Nova semana."}`);return}
-  state.draft=w;st.textContent="Pronto. Confira o resumo abaixo e confirme."+avisoFora(fora).replace(/\{power\}|\(power\)/g,`(${NP()})`).replace(/\(pace\)/g,`(${NA()})`);{const pv=document.getElementById("prev");if(pv)pv.innerHTML=prevHTML(w)}
+  state.draft=w;const nv=["power","pace"].map(x=>{const p=pctNovos(w,x);return p==null?"":`${quem(x)} ${p}%`}).filter(Boolean).join(", ");st.textContent="Pronto. Confira o resumo abaixo e confirme."+(nv?` Exercícios novos em relação a esta semana: ${nv}.`:"")+avisoFora(fora).replace(/\{power\}|\(power\)/g,`(${NP()})`).replace(/\(pace\)/g,`(${NA()})`);{const pv=document.getElementById("prev");if(pv)pv.innerHTML=prevHTML(w)}
  }catch(e){
   if(e&&e.name==="AbortError"){st.textContent="Geração interrompida.";return;}
   const m={
@@ -3563,6 +3596,7 @@ view.addEventListener("click",e=>{
  if(t.dataset.agua){addAgua(t.dataset.agua,+t.dataset.ml||0);return}
  if(t.dataset.rpe){setRpe(t.dataset.rpe,+t.dataset.v);return}
  if(t.dataset.sono){setSono(t.dataset.sono,+t.dataset.v);return}
+ if(t.dataset.folga){setC(t.dataset.folga+":descansei",t.dataset.v==="descanso");render();return}
  if(t.dataset.pr){setPront(t.dataset.pr,t.dataset.q,+t.dataset.v);return}
  /* importação de resultados: escolher o dono, salvar ou cancelar; remover resultado lançado errado */
  if(t.dataset.resDono!==undefined){if(state.resDraft){state.resDraft.who=t.dataset.resDono==="power"?"power":"pace";render()}return}
