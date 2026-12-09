@@ -57,8 +57,8 @@
 (function(){
  var mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
  function salvo(){try{return localStorage.getItem("pp-tema")}catch(e){return null}}
- /* v2: o escuro é o padrão; o claro fica no botão do sol/lua */
- function aplicar(){var t=salvo()||"dark";document.documentElement.setAttribute("data-theme",t);
+ /* segue o tema do celular (como Hevy, Strong e Strava); o modo treino é sempre escuro */
+ function aplicar(){var t=salvo()||(mq&&mq.matches?"dark":"light");document.documentElement.setAttribute("data-theme",t);
   var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",t==="dark"?"#0B0D12":"#F2F3F6");m[i].removeAttribute("media")}}
  aplicar();
  if(mq&&mq.addEventListener)mq.addEventListener("change",function(){if(!salvo())aplicar()});
@@ -808,6 +808,48 @@ body.sheet-aberto{overflow:hidden}
 [data-theme="dark"] .zc.z1{color:var(--on-ink)}
 [data-theme="dark"] .bar{border-bottom-color:transparent}
 [data-theme="dark"] nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
+/* ===== Modo treino v2.1: sempre escuro (academia, tela OLED), imagem do exercício no topo, exercícios em cartões
+   com check redondo, cargas em pílulas e anel de progresso com atalhos para os blocos ===== */
+.tr{background:#0B0D12;color:#F3F5F9}
+.tr .tr-bl{color:#FF4F8F;font-size:1.7rem;text-transform:uppercase;margin:4px 0 10px}
+.tr-hero{position:relative;display:block;width:100%;height:min(32vh,270px);padding:0;border:0;border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,#3A3F4A,#161A22 60%,#0B0D12);cursor:zoom-in;margin:0 0 12px}
+.tr-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(.15) contrast(1.05)}
+.tr-hero img.b{opacity:0;animation:movTroca 1.8s steps(1) infinite}
+.tr-hero::after{content:"";position:absolute;inset:auto 0 0;height:60%;background:linear-gradient(to bottom,transparent,rgba(11,13,18,.92))}
+.tr-hero-n{position:absolute;left:14px;right:14px;bottom:36px;z-index:1;text-align:left;font-stretch:72%;font-weight:900;font-size:1.35rem;line-height:1.05;color:#fff}
+.tr-hero-d{position:absolute;left:12px;right:12px;bottom:10px;z-index:1;display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden}
+.tr-hero-d .exec-dicas{display:flex;gap:6px;flex-wrap:nowrap}
+.tr-hero-d .exec-dicas span{white-space:nowrap;font-size:var(--fs-xs);font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(11,13,18,.6);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.tr-hero .play{position:absolute;top:10px;right:10px;z-index:1;width:34px;height:34px;border-radius:50%;background:rgba(11,13,18,.6);color:#fff;display:grid;place-items:center;font-size:13px}
+.tr .tr-itens{list-style:none;padding:0;gap:8px}
+.tr-it{background:#161A22;border-radius:18px;padding:10px 10px 10px 12px;cursor:pointer;transition:opacity .15s}
+.tr-it.foco{box-shadow:inset 0 0 0 1.5px rgba(255,79,143,.6)}
+.tr-it.ok{opacity:.55}
+.tr-it-h{display:flex;align-items:center;gap:10px}
+.tr-it-h .mov-mini{float:none;flex:none;width:64px;margin:0;border:0;border-radius:12px;background:#1F2430}
+.tr-it-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:var(--fs-base);line-height:1.3}
+.tr-it-t .dose{align-self:flex-start;background:#F3F5F9;color:#0B0D12;font-weight:800}
+.tr-it-t .mov-btn{align-self:flex-start}
+.tr-ok{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:#1F2430;color:#8A93A7;font-size:1.1rem;font-weight:900;cursor:pointer}
+.tr-ok[aria-pressed="true"]{background:#3DD68C;color:#0B0D12}
+.tr-it .exec-dicas{margin-top:4px}
+.tr .tr-itens .cg-row{padding:8px 0 0}
+.tr .tr-itens .cg-row input,.tr .tr-itens .cg-row select{border:0;border-radius:999px;background:#1F2430;text-align:center;font-weight:700;min-height:40px}
+.tr .tr-clock{font-size:clamp(3.2rem,17vw,5.2rem)}
+.tr .tr-clock.conta{color:#3DD68C}
+.tr-pe{display:flex;align-items:center;gap:10px;max-width:640px;width:100%;margin:10px auto 0;padding-top:10px;border-top:1px solid #262C39}
+.tr-pe svg{flex:none}
+.tr-pe-n{min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.tr-pe-n b{font-size:var(--fs-md);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-pe-n span{font-size:var(--fs-xs);color:#8A93A7}
+.tr-pager{margin-left:auto;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;max-width:52%}
+.tr-pager::-webkit-scrollbar{display:none}
+.tr-pager button{flex:none;width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:#8A93A7;font-size:var(--fs-sm);font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+.tr-pager button.on{background:#1F2430;color:#F3F5F9}
+.tr .tr-nav .btn:not(.ghost){background:#F3F5F9;color:#0B0D12}
+.tr .tr-nav .btn.tr-fim{background:#3DD68C;color:#0B0D12}
+.tr .tr-acoes button.on{background:#F3F5F9;color:#0B0D12}
+@media (prefers-reduced-motion:reduce){.tr-hero img.b{animation:none}}
 </style>
 </head>
 <body>
@@ -2424,12 +2466,23 @@ function renderTreino(){
  const descDe=i=>{if(i&&typeof i==="object"&&+i.desc)return +i.desc;const t=txtI(i),m=t.match(/descanso\s*(?:de\s*)?(\d+)\s*['’]\s*(\d+)?/i);if(m)return +m[1]*60+(+m[2]||0);const s=t.match(/descanso\s*(?:de\s*)?(\d+)\s*s\b/i);return s?+s[1]:0};
  const desc=(b.itens||[]).map(descDe).find(Boolean)||60;
  const nEmom=mb||(v>1?v:10);
+ /* exercício em foco: o tocado, ou o primeiro ainda não marcado; a imagem dele ocupa o topo */
+ const its=b.itens||[];x.ok=x.ok||{};
+ let fi=x.foco!=null&&x.foco<its.length?x.foco:its.findIndex((_,j)=>!x.ok[x.bi+":"+j]);if(fi<0)fi=0;
+ const fItem=its[fi],fm=fItem?movEx(txtI(fItem)):{},fHow=fItem&&typeof fItem==="object"?fItem.d||"":"";
+ const heroAttr=`type="button" class="tr-hero" data-mov="${esc(fm.n||"")}" data-how="${esc(fHow)}" aria-label="Ver a demonstração de ${esc(fm.n||"")}"`;
+ const heroTxt=fItem?`<span class="tr-hero-n">${esc(nm(fm.n||txtI(fItem)))}</span><span class="tr-hero-d">${execHTML(txtI(fItem),"tr")}</span>`:"";
+ const hero=fm.e&&CAT?`<button ${heroAttr}><img src="${fotoMov(fm.e[0],0)}" alt="" decoding="async">${fm.e[4]>1?`<img class="b" src="${fotoMov(fm.e[0],1)}" alt="" decoding="async">`:""}${fm.vid?`<span class="play" aria-hidden="true">▶</span>`:""}${heroTxt}</button>`
+  :fm.vid?`<button ${heroAttr}><img src="https://i.ytimg.com/vi/${fm.vid}/hqdefault.jpg" alt="" decoding="async"><span class="play" aria-hidden="true">▶</span>${heroTxt}</button>`:"";
+ const C=94.25,prog=n?(x.bi+1)/n:0;
  el.innerHTML=`<div class="tr notranslate" translate="no" role="dialog" aria-modal="true" aria-label="Modo treino">
   <div class="tr-top"><button class="tr-x" data-tr="sair" aria-label="Fechar o modo treino">✕</button><div>${esc(nm(x.s.titulo))}</div><span class="tr-pos">bloco ${x.bi+1} de ${n}</span></div>
   <div class="tr-corpo">
+   ${hero}
    <p class="tr-bl">${esc(nm(b.nome||"Treino"))}</p>
    ${v>1?`<div class="tr-round"><button data-tr="r-" aria-label="Round anterior">−</button><span>Round <b>${x.round}</b> de ${v}</span><button data-tr="r+" aria-label="Próximo round">+</button></div>`:""}
-   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${movMini(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${esc(nm(txtI(i)))}${execHTML(txtI(i),"tr")}${movBtnSem(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}<span class="mov-clr"></span></li>`}).join("")}</ol>
+   <ol class="tr-itens">${its.map((i,j)=>{const ds=doseTxt(i,b),t=txtI(i),how=i&&typeof i==="object"?i.d:"";const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;const ok=!!x.ok[x.bi+":"+j];
+    return `<li class="tr-it${ok?" ok":""}${j===fi?" foco":""}" data-tr-foco="${j}"><div class="tr-it-h">${j===fi&&hero?"":movMini(t,how,"mov-tr")}<div class="tr-it-t">${ds?`<span class="dose">${esc(ds)}</span>`:""}<span>${esc(nm(t))}</span>${j===fi&&hero?"":execHTML(t,"tr")}${movBtnSem(t,how,"mov-tr")}</div><button type="button" class="tr-ok" data-tr="ok" data-n="${j}" aria-pressed="${ok}" aria-label="Marcar ${esc(nm(t))} como feito">✓</button></div>${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(t),principal:pi===i}):""}</li>`}).join("")}</ol>
    ${comoBloco(b)?`<p class="tr-como">${comoBloco(b)}</p>`:""}
   </div>
   <div class="tr-relogio"><div id="tr-clock" class="tr-clock${c?" conta":""}">${relogioTxt()}</div><p id="tr-modo" class="tr-modo">${modoTxt()}</p>
@@ -2438,6 +2491,9 @@ function renderTreino(){
     ${md==="amrap"?(mb?[mb]:[8,12,15,20]).map(m=>`<button data-tr="amrap" data-n="${m}" class="${c&&c.tipo==="amrap"&&c.n===m?"on":""}">AMRAP ${m} min</button>`).join(""):""}
     <button data-tr="desc" data-n="${desc}" class="${c&&c.tipo==="desc"?"on":""}">Descanso ${segTxt(desc)}</button>
     ${c?`<button data-tr="parar">Parar</button>`:""}</div></div>
+  <div class="tr-pe"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="#1F2430" stroke-width="4"/><circle cx="20" cy="20" r="15" fill="none" stroke="#FF4F8F" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${(C*(1-prog)).toFixed(1)}" transform="rotate(-90 20 20)"/><text x="20" y="23.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#F3F5F9">${x.bi+1}/${n}</text></svg>
+   <div class="tr-pe-n"><b>${esc(nm(b.nome||"Treino"))}</b><span>${its.filter((_,j)=>x.ok[x.bi+":"+j]).length} de ${its.length} feitos</span></div>
+   ${n>1?`<div class="tr-pager">${bl.map((_,j)=>`<button type="button" data-tr="ir" data-n="${j}" class="${j===x.bi?"on":""}" aria-label="Ir para o bloco ${j+1}">${j+1}</button>`).join("")}</div>`:""}</div>
   <div class="tr-nav"><button class="btn ghost" data-tr="ant" ${x.bi?"":"disabled"}>Anterior</button>${x.bi<n-1?`<button class="btn" data-tr="prox">Próximo bloco</button>`:`<button class="btn tr-fim" data-tr="fim">Concluir treino</button>`}</div></div>`;
  observarMinis();
 }
@@ -2456,6 +2512,11 @@ function tickTreino(){
  const m=document.getElementById("tr-modo");if(m)m.textContent=modoTxt();
 }
 document.getElementById("treino").addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.cgx)setCargaEx(t.dataset.cgx,t.dataset.ex,t.dataset.f,t.value,!!t.dataset.cgp)});
+/* tocar no cartão de um exercício (fora dos campos e botões) põe ele em foco, com a imagem no topo */
+document.getElementById("treino").addEventListener("click",e=>{
+ const x=T.s;if(!x||e.target.closest("[data-tr],[data-mov],input,select,button,a,label"))return;
+ const li=e.target.closest("[data-tr-foco]");if(!li)return;const j=+li.dataset.trFoco;if(x.foco===j)return;x.foco=j;renderTreino();
+});
 document.getElementById("treino").addEventListener("click",e=>{
  const t=e.target.closest("[data-tr]"),x=T.s;if(!t||!x)return;
  const a=t.dataset.tr,b=(x.s.blocos||[])[x.bi]||{},v=+b.voltas||0,n=+t.dataset.n||0;
@@ -2463,7 +2524,11 @@ document.getElementById("treino").addEventListener("click",e=>{
  if(a==="fim")return fecharTreino(true);
  if(a==="r-")x.round=Math.max(1,x.round-1);
  if(a==="r+")x.round=Math.min(v||1,x.round+1);
- if(a==="prox"||a==="ant"){x.bi=Math.max(0,Math.min((x.s.blocos||[]).length-1,x.bi+(a==="prox"?1:-1)));x.round=1;x.cron=null}
+ if(a==="prox"||a==="ant"){x.bi=Math.max(0,Math.min((x.s.blocos||[]).length-1,x.bi+(a==="prox"?1:-1)));x.round=1;x.cron=null;x.foco=null}
+ if(a==="ir"){x.bi=Math.max(0,Math.min((x.s.blocos||[]).length-1,+t.dataset.n||0));x.round=1;x.cron=null;x.foco=null}
+ /* check do exercício: marca feito e passa o foco (e a imagem do topo) para o próximo que falta */
+ if(a==="ok"){x.ok=x.ok||{};const j=+t.dataset.n||0,k=x.bi+":"+j;x.ok[k]=!x.ok[k];
+  if(x.ok[k]){const nx=(b.itens||[]).findIndex((_,i)=>!x.ok[x.bi+":"+i]);x.foco=nx>=0?nx:j;bip(880,80)}else x.foco=j}
  if(a==="desc")x.cron={tipo:"desc",fim:Date.now()+n*1000};
  if(a==="emom"){x.cron={tipo:"emom",k:1,n,fim:Date.now()+60000};bip(990,300)}
  if(a==="amrap"){x.cron={tipo:"amrap",n,fim:Date.now()+n*60000};bip(990,300)}
