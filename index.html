@@ -158,10 +158,10 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 .cg-row{display:grid;grid-template-columns:minmax(0,1fr) 64px 58px 66px;gap:6px;align-items:center;width:100%;padding:6px 0;border-top:1px solid var(--line-2)}
 .cg-row:first-of-type{border-top:0}
 .cg-n{font-size:var(--fs-sm);line-height:1.25;min-width:0;overflow-wrap:anywhere}.cg-n small{display:block;color:var(--muted);font-size:var(--fs-xs)}
-.form-carga .cg-row input,.form-carga .cg-row select{width:100%;min-height:40px;padding:6px;flex:none}
+.form-carga .cg-row input,.form-carga .cg-row select{width:100%;min-height:40px;padding:6px;flex:none;font-size:16px}
 .cg-resumo{display:block}.cg-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.cg-resumo ul{margin:6px 0 0;padding-left:18px;display:grid;gap:3px}
 .tr-itens .cg-row{grid-template-columns:64px 58px 70px;border-top:0;padding:6px 0 0}.tr-itens .cg-row .cg-n{display:none}
-.tr-itens .cg-row input,.tr-itens .cg-row select{width:100%;min-height:42px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:6px;font:inherit;font-size:var(--fs-sm)}
+.tr-itens .cg-row input,.tr-itens .cg-row select{width:100%;min-height:42px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:6px;font:inherit;font-size:16px}
 .tr-itens .cg-row select option{color:#000}
 .tr-itens .cg-row input::placeholder{color:rgba(255,255,255,.7)}
 .mov-btn{display:inline-flex;align-items:center;gap:4px;margin:4px 0 0;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-xs);font-weight:700;cursor:pointer}
@@ -171,6 +171,12 @@ li>.mov-btn{display:flex;width:max-content}
 .mov-mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .mov-mini img.b{animation:movTroca 1.8s steps(1) infinite}
 .mov-mini.mov-tr{width:104px;border-color:rgba(255,255,255,.3)}
+.mov-mini .play{position:absolute;right:4px;bottom:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;font-size:11px;display:grid;place-items:center}
+.mov-mini img.capa{object-fit:cover}
+.mov-video{position:relative;aspect-ratio:9/16;max-height:62vh;margin:0 auto 10px;background:#000;border-radius:12px;overflow:hidden}.mov-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.mov-salvar{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:var(--fs-sm)}.mov-salvar summary{font-weight:700;cursor:pointer;min-height:28px}
+.mov-passos{margin:8px 0;padding-left:20px;display:grid;gap:4px}
+.mov-link{display:flex;gap:6px}.mov-link input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:16px}
 li:has(>.mov-mini)::after{content:"";display:block;clear:both}
 @media (prefers-reduced-motion:reduce){.mov-mini img.b{animation:none;opacity:0}}
 .mov{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
@@ -1485,27 +1491,51 @@ function sugestaoHist(i,ctx){
    e guarda em "movimentos/v2" (vale para os dois). Sem equivalente fiel ("-"): só a explicação e o vídeo. */
 const P_MOV="movimentos/v2";
 let CAT=null;
+/* nome comparável: minúsculo, sem acento, sem pontuação ("Farmer's carry" → "farmers carry") */
+const normPt=s=>" "+String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/['’]/g,"").replace(/[^a-z0-9]+/g," ").replace(/oes\b/g,"ao").replace(/s\b/g,"").trim()+" ";
 async function catalogo(){
  if(CAT)return CAT;
  const j=await fetch("/movimentos.json").then(r=>{if(!r.ok)throw new Error("catálogo "+r.status);return r.json()});
- CAT={sha:j.sha,ex:j.ex,porId:new Map(j.ex.map(e=>[e[0],e]))};return CAT;
+ /* tabela fixa português → imagem, do termo mais longo para o mais curto ("agachamento frontal" antes de "agachamento") */
+ const pt=(j.pt||[]).map(([k,id])=>[normPt(k),id,k]).sort((a,b)=>b[0].length-a[0].length);
+ CAT={sha:j.sha,ex:j.ex,porId:new Map(j.ex.map(e=>[e[0],e])),pt};return CAT;
 }
 const fotoMov=(id,n)=>`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@${CAT.sha}/exercises/${encodeURIComponent(id).replace(/%2F/g,"/")}/${n}.jpg`;
+/* o que fica salvo para os dois: map (ligações feitas pela IA), fix (correções de vocês), video (vídeo escolhido por exercício) */
+/* antes do login lê a cópia do aparelho e tenta de novo depois; com o login, acompanha ao vivo (vídeo salvo por um aparece para o outro) */
+function aplicarMov(d){d=d||{};state.movMap=Object.assign(state.movMap||{},d.map||{});state.movFix=Object.assign(state.movFix||{},d.fix||{});state.movVideo=Object.assign(state.movVideo||{},d.video||{})}
 async function mapaMov(){
- if(state.movMap)return state.movMap;
- const d=(await load(P_MOV).catch(()=>null))||{};state.movMap=d.map||{};return state.movMap;
+ if(state.movMap&&state.movOk)return state.movMap;
+ const pronto=!!(window.fb&&window.fb.ready);
+ aplicarMov(await load(P_MOV).catch(()=>null));
+ if(pronto&&!state.movOk){state.movOk=true;
+  try{window.fb.watch(P_MOV,d=>{if(!d)return;state.movVideo={};state.movFix={};aplicarMov(d);lsSet(P_MOV,d);const el=document.getElementById("mov");if(el&&el.dataset.nome&&!(document.activeElement&&document.activeElement.id==="mov-url"))el.innerHTML=movHTML(el.dataset.nome,el.dataset.how,"");if(state.tab==="dia")renderRemoto()})}catch(e){}}
+ return state.movMap;
 }
-/* nomes de exercício da semana atual (para ligar todos numa chamada só) */
+const fixaDe=n=>{if(!CAT)return null;const s=normPt(n);for(const p of CAT.pt)if(s.includes(p[0]))return {k:p[2],id:p[1]};return null};
+/* resolve o exercício: correção de vocês > tabela fixa > ligação da IA. chave = termo da tabela (vale para as variações) */
+function movEx(t){
+ const n=nomeEx(t);if(!n||n.length<3)return {n:"",e:null,k:"",vid:"",conhecido:true};
+ const sl=slugEx(n),fx=fixaDe(n),k=fx?slugEx(fx.k):sl,F=state.movFix||{},V=state.movVideo||{},M=state.movMap||{};
+ const corr=F[k]!=null&&F[k]!==""?F[k]:F[sl]!=null&&F[sl]!==""?F[sl]:null;
+ const id=corr!=null?corr:fx?fx.id:M[sl];
+ const e=id&&id!=="-"&&CAT?CAT.porId.get(id)||null:null;
+ return {n,e,k,vid:V[k]||V[sl]||"",conhecido:!!fx||corr!=null||sl in M};
+}
+/* nomes de exercício da semana atual */
+/* só nomes que parecem exercício: tira trechos de aquecimento, alongamento e orientações ("5' de mobilidade", "Ritmo Z3", "Volta") */
+const ehNomeEx=n=>!!n&&n.length>2&&n.length<=50&&/^[a-zà-ú]/i.test(n)&&!/^(alongamento|mobilidade|respira|soltura|ritmo|meta\b|volta\b|ativa|acompanhar|leves?\b|sem parar|rolo|liberação|caminhada leve|descanso|aquecimento)/i.test(n);
 function nomesSemana(){
  const out=new Set();
- (state.week.dias||[]).forEach(d=>[d.power,d.pace&&d.pace.a,d.pace&&d.pace.b].forEach(s=>(s&&s.blocos||[]).forEach(b=>(b.itens||[]).forEach(i=>{const n=nomeEx(txtI(i));if(n&&n.length>2)out.add(n)}))));
+ (state.week.dias||[]).forEach(d=>[d.power,d.pace&&d.pace.a,d.pace&&d.pace.b].forEach(s=>(s&&s.blocos||[]).forEach(b=>{if(aqBloco(b))return;(b.itens||[]).forEach(i=>{const n=nomeEx(txtI(i));if(ehNomeEx(n))out.add(n)})})));
  return [...out];
 }
+/* IA só para o que não está na tabela fixa nem foi ligado antes (uma vez por nome) */
 async function ligarMov(nomes){
- const cat=await catalogo(),mapa=await mapaMov();
- const falta=[...new Set(nomes)].filter(n=>!(slugEx(n) in mapa)).slice(0,80);if(!falta.length)return;
+ const cat=await catalogo();await mapaMov();
+ const falta=[...new Set(nomes)].filter(n=>!movEx(n).conhecido).slice(0,60);if(!falta.length)return;
  const lista=cat.ex.map(e=>`${e[0]}|${e[1]}${e[2]?` (${e[2]})`:""}`).join("\n");
- const r=await geminiJson(`Ligue cada exercício (escrito em português) ao "id" do catálogo que mostra o MESMO movimento, de preferência com o mesmo implemento (barra, halter, kettlebell, máquina, cabo, elástico, peso do corpo). Variações próximas valem (ex.: "agachamento búlgaro" → um split squat com o pé de trás elevado ou com halteres; "remada curvada" → bent over barbell row). Se não houver equivalente fiel no catálogo (ex.: wall ball, sled push, SkiErg, Copenhagen, movimentos de Crossfit que não estão na lista), use null: é melhor nenhuma imagem do que a imagem de outro movimento.
+ const r=await geminiJson(`Ligue cada exercício (escrito em português) ao "id" do catálogo que mostra o MESMO movimento, de preferência com o mesmo implemento (barra, halter, kettlebell, máquina, cabo, elástico, peso do corpo). Variações próximas valem. Se não houver equivalente fiel no catálogo, use null: é melhor nenhuma imagem do que a imagem de outro movimento.
 Responda APENAS com um objeto JSON {"<nome exatamente como veio>":"<id ou null>"}.
 Exercícios:
 ${falta.join("\n")}
@@ -1513,22 +1543,30 @@ Catálogo (id|nome em inglês (implemento)):
 ${lista}`);
  if(!r||typeof r!=="object"||!Object.keys(r).length)throw new Error("a IA não devolveu o mapa");
  const novos={};
- falta.forEach(n=>{const id=r&&typeof r==="object"?r[n]:null;novos[slugEx(n)]=id&&cat.porId.has(id)?id:"-"});
- Object.assign(mapa,novos);
- mergeNow(P_MOV,{map:novos},{map:mapa}).catch(()=>{});
+ falta.forEach(n=>{const id=r[n];novos[slugEx(n)]=id&&cat.porId.has(id)?id:"-"});
+ Object.assign(state.movMap,novos);
+ mergeNow(P_MOV,{map:novos},{map:state.movMap}).catch(()=>{});
 }
+/* id do vídeo a partir do link do YouTube (watch, youtu.be, shorts, embed) */
+const idYoutube=u=>{const s=String(u||"").trim(),m=s.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:""};
 function movHTML(nome,how,st){
- const sl=slugEx(nome),id=state.movMap&&state.movMap[sl],e=id&&id!=="-"&&CAT?CAT.porId.get(id):null;
- const yt=`https://www.youtube.com/results?search_query=${encodeURIComponent(nome+" execução correta")}`;
+ const {e,vid}=movEx(nome);
+ const yt=`https://www.youtube.com/results?search_query=${encodeURIComponent(nome+" execução correta shorts")}`;
+ const video=vid?`<div class="mov-video"><iframe src="https://www.youtube-nocookie.com/embed/${vid}?rel=0&playsinline=1&modestbranding=1" title="Vídeo: ${esc(nome)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`:"";
  const img=st?`<div class="mov-vazio">${esc(st)}</div>`
   :e?`<div class="mov-img" aria-label="Demonstração: posição inicial e final"><img src="${fotoMov(e[0],0)}" alt="${esc(nome)}: posição inicial" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="${esc(nome)}: posição final" decoding="async">`:""}</div>
     <p class="mov-fonte">Referência: ${esc(e[1])} · imagens free-exercise-db</p>`
-  :`<div class="mov-vazio">Ainda não temos imagem deste movimento. Veja o vídeo curto abaixo.</div>`;
+  :vid?"":`<div class="mov-vazio">Ainda não temos imagem deste movimento. Busque um vídeo curto e salve aqui embaixo: ele fica para os dois.</div>`;
+ const salvar=`<details class="mov-salvar"${vid?"":" open"}><summary>${vid?"Trocar o vídeo":"Salvar um vídeo para este exercício"}</summary>
+   <ol class="mov-passos"><li><a href="${yt}" target="_blank" rel="noopener">Buscar no YouTube</a> e abra um vídeo curto bom.</li><li>Toque em <b>Compartilhar</b> e em <b>Copiar link</b>.</li><li>Volte aqui, cole o link e salve.</li></ol>
+   <div class="mov-link"><input type="url" inputmode="url" id="mov-url" placeholder="Cole o link do YouTube" aria-label="Link do vídeo do YouTube"><button class="btn sm" data-mov-video="${esc(nome)}">Salvar</button></div>
+   ${vid?`<button class="link" data-mov-video-tirar="${esc(nome)}">Tirar o vídeo</button>`:""}</details>`;
  return `<div class="mov-fundo" data-mov-x></div><div class="mov-box" role="dialog" aria-modal="true" aria-label="Como fazer: ${esc(nome)}">
   <div class="mov-top"><b>${esc(nome)}</b><button class="mov-x" data-mov-x aria-label="Fechar">✕</button></div>
-  ${img}
+  ${video}${img}
   ${how?`<p class="mov-how"><b>Como fazer:</b> ${esc(nm(how))}</p>`:""}
-  <div class="mov-acoes"><a class="btn" href="${yt}" target="_blank" rel="noopener">▶ Ver vídeo curto</a>${e?`<button class="btn ghost" data-mov-errada="${esc(nome)}">Imagem errada</button>`:""}</div></div>`;
+  ${st?"":salvar}
+  ${e?`<div class="mov-acoes"><button class="btn ghost sm" data-mov-errada="${esc(nome)}">Imagem errada</button></div>`:""}</div>`;
 }
 async function abrirMov(nome,how){
  let el=document.getElementById("mov");if(!el){el=document.createElement("div");el.id="mov";el.className="mov";document.body.appendChild(el)}
@@ -1536,39 +1574,52 @@ async function abrirMov(nome,how){
  el.hidden=false;document.body.classList.add("mov-aberto");mostrar("Carregando…");
  try{
   await Promise.all([catalogo(),mapaMov()]);
-  if(!(slugEx(nome) in state.movMap)){mostrar("Procurando a demonstração deste movimento…");await ligarMov([nome,...nomesSemana()])}
-  if(el.dataset.nome===nome)mostrar("");
- }catch(e){if(el.dataset.nome===nome){el.innerHTML=movHTML(nome,how,"");el.querySelector(".mov-vazio")&&(el.querySelector(".mov-vazio").textContent="Não deu para buscar a imagem agora. Veja o vídeo curto abaixo.")}}
+  if(!movEx(nome).conhecido){mostrar("Procurando a demonstração deste movimento…");await ligarMov([nome,...nomesSemana()]).catch(()=>{})}
+ }catch(e){}
+ if(el.dataset.nome===nome)mostrar("");
  const x=el.querySelector(".mov-x");if(x)x.focus();
 }
 function fecharMov(){const el=document.getElementById("mov");if(el){el.hidden=true;el.innerHTML="";el.dataset.nome=""}document.body.classList.remove("mov-aberto")}
+function salvarMovCampo(campo,chave,valor){
+ const alvo=campo==="video"?(state.movVideo=state.movVideo||{}):(state.movFix=state.movFix||{});alvo[chave]=valor;
+ mergeNow(P_MOV,{[campo]:{[chave]:valor}},{map:state.movMap||{},fix:state.movFix||{},video:state.movVideo||{}}).catch(()=>{});
+}
+function redesenharMov(){const el=document.getElementById("mov");if(el&&el.dataset.nome)el.innerHTML=movHTML(el.dataset.nome,el.dataset.how,"");if(state.tab==="dia")renderRemoto();if(T.s)renderTreino()}
 document.addEventListener("click",e=>{
- const b=e.target.closest&&e.target.closest("[data-mov]");if(b){e.preventDefault();e.stopPropagation();abrirMov(b.dataset.mov,b.dataset.how||"");return}
- if(e.target.closest&&e.target.closest("[data-mov-x]")){fecharMov();return}
- const w=e.target.closest&&e.target.closest("[data-mov-errada]");
- if(w){const n=w.dataset.movErrada,sl=slugEx(n);state.movMap[sl]="-";mergeNow(P_MOV,{map:{[sl]:"-"}},{map:state.movMap}).catch(()=>{});
-  const el=document.getElementById("mov");el.innerHTML=movHTML(n,el.dataset.how,"");aviso("Ok, a imagem foi tirada deste exercício.")}
+ const t=e.target&&e.target.closest?e.target:null;if(!t)return;
+ const b=t.closest("[data-mov]");if(b){e.preventDefault();e.stopPropagation();abrirMov(b.dataset.mov,b.dataset.how||"");return}
+ if(t.closest("[data-mov-x]")){fecharMov();return}
+ const w=t.closest("[data-mov-errada]");
+ if(w){salvarMovCampo("fix",movEx(w.dataset.movErrada).k,"-");redesenharMov();aviso("Ok, a imagem foi tirada deste exercício.");return}
+ const v=t.closest("[data-mov-video]");
+ if(v){const inp=document.getElementById("mov-url"),id=idYoutube(inp&&inp.value);
+  if(!id){aviso("Não reconheci o link. No YouTube, toque em Compartilhar > Copiar link e cole aqui.");return}
+  salvarMovCampo("video",movEx(v.dataset.movVideo).k,id);redesenharMov();aviso("Vídeo salvo ✓ Ele aparece para os dois.");return}
+ const vt=t.closest("[data-mov-video-tirar]");
+ if(vt){salvarMovCampo("video",movEx(vt.dataset.movVideoTirar).k,"");redesenharMov();return}
 },true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("mov-aberto"))fecharMov()});
-const movBtn=(t,how,cls)=>{const n=nomeEx(t);return n&&n.length>2?`<button type="button" class="mov-btn${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver como fazer ${esc(n)}">▶ Como fazer</button>`:""};
-/* demonstração já no treino: liga os exercícios da semana em segundo plano (1 chamada) e mostra a miniatura animada */
+const movBtn=(t,how,cls)=>{const n=nomeEx(t);return ehNomeEx(n)?`<button type="button" class="mov-btn${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver como fazer ${esc(n)}">▶ Como fazer</button>`:""};
+/* demonstração já no treino: carrega o catálogo e as escolhas salvas; a IA só liga o que não está na tabela fixa */
 function prepararMov(){
  const id=state.week&&state.week.id;if(!id||state.movPrepId===id||state.movBusy||Date.now()-(state.movFalhou||0)<120000)return;
  state.movBusy=true;
  (async()=>{
   await Promise.all([catalogo(),mapaMov()]);
-  for(let n=0;n<3;n++){const falta=nomesSemana().filter(x=>!(slugEx(x) in state.movMap));if(!falta.length)break;await ligarMov(falta)}
-  state.movPrepId=id;
+  if(state.tab==="dia")renderRemoto();/* a tabela fixa já resolve a maioria: mostra logo */
+  for(let n=0;n<3;n++){const falta=nomesSemana().filter(x=>!movEx(x).conhecido);if(!falta.length)break;await ligarMov(falta)}
+  if(state.movOk)state.movPrepId=id;
  })().catch(()=>{state.movFalhou=Date.now()}).finally(()=>{state.movBusy=false;if(state.tab==="dia")renderRemoto();const a=document.activeElement,tr=document.getElementById("treino");if(T.s&&!(a&&tr&&tr.contains(a)&&/^(INPUT|SELECT)$/.test(a.tagName)))renderTreino()});
 }
-function movEx(t){const n=nomeEx(t),id=n&&state.movMap&&state.movMap[slugEx(n)],e=id&&id!=="-"&&CAT?CAT.porId.get(id):null;return {n,e}}
-/* miniatura (posição inicial e final alternando); toque para ampliar */
+/* miniatura: imagem (posição inicial e final alternando) ou capa do vídeo salvo; toque para ampliar */
 function movMini(t,how,cls){
- const {n,e}=movEx(t);if(!e)return "";
- return `<button type="button" class="mov-mini${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ampliar a demonstração de ${esc(n)}"><img src="${fotoMov(e[0],0)}" alt="" loading="lazy" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="" loading="lazy" decoding="async">`:""}</button>`;
+ const {n,e,vid}=movEx(t);if(!e&&!vid)return "";
+ const dt=`type="button" class="mov-mini${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver a demonstração de ${esc(n)}"`;
+ if(!e)return `<button ${dt}><img class="capa" src="https://i.ytimg.com/vi/${vid}/mqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="play" aria-hidden="true">▶</span></button>`;
+ return `<button ${dt}><img src="${fotoMov(e[0],0)}" alt="" loading="lazy" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="" loading="lazy" decoding="async">`:""}${vid?`<span class="play" aria-hidden="true">▶</span>`:""}</button>`;
 }
-/* sem imagem: botão para a explicação e o vídeo curto */
-const movBtnSem=(t,how,cls)=>movEx(t).e?"":movBtn(t,how,cls);
+/* sem imagem nem vídeo: botão para a explicação e para salvar um vídeo */
+const movBtnSem=(t,how,cls)=>{const m=movEx(t);return m.e||m.vid?"":movBtn(t,how,cls)};
 function doseTxt(i,b){
  if(!i||typeof i!=="object")return "";
  const se=+i.series||0,re=+i.reps||0,sg=+i.seg||0,lado=+i.lados>1?" por lado":"";
@@ -1691,7 +1742,7 @@ function setPront(k,q,v){state.log.prontidao=state.log.prontidao||{};const p=sta
 /* cargas: exercício principal do dia, com carga e repetições; 1RM estimado pela fórmula de Epley */
 /* nome do exercício sem a dose: "4 × 6 Agachamento frontal (pausa)" → "Agachamento frontal"; "Supino 4x8" → "Supino" */
 const nomeEx=t=>{const o=String(t||"").replace(/\(.*?\)/g," ").replace(/\s+/g," ").trim();
- let s=o.replace(/^(?:\d+(?:[.,]\d+)?\s*(?:[×x]\s*\d+(?:[.,]\d+)?\s*)?(?:(?:reps?|repetições|rounds?|voltas?|séries|min|seg|s|m|km|kg|cal)(?![a-zà-ú])\.?\s*)?(?:de\s+)?(?:(?:por|cada)\s+(?:perna|lado|braço|braco)\s*)?)+/i,"");
+ let s=o.replace(/^(?:\d+(?:[.,]\d+)?\s*(?:['’"”]{1,2}\s*)?(?:[×x]\s*\d+(?:[.,]\d+)?\s*)?(?:(?:reps?|repetições|rounds?|voltas?|séries|min|seg|s|m|km|kg|cal)(?![a-zà-ú])\.?\s*)?(?:de\s+)?(?:(?:por|cada)\s+(?:perna|lado|braço|braco)\s*)?)+/i,"");
  s=s.split(/\s\d|\s[×x]\s?\d|:/)[0].trim().replace(/^[-–:·,\s]+|[-–:·,\s]+$/g,"");
  return s?s.charAt(0).toUpperCase()+s.slice(1):o};
 const e1rm=(kg,reps)=>kg&&reps?Math.round(kg*(1+Math.min(reps,12)/30)*2)/2:0;
