@@ -1589,7 +1589,7 @@ async function mapaMov(){
  if(state.movMap&&state.movOk)return state.movMap;
  const pronto=!!(window.fb&&window.fb.ready);
  aplicarMov(await load(P_MOV).catch(()=>null));
- if(pronto&&!state.movOk){state.movOk=true;
+ if(pronto&&!state.movOk){state.movOk=true;state.movPrepId=null;state.movUltima=0;/* login pronto: prepara a semana de novo */
   try{window.fb.watch(P_MOV,d=>{if(!d)return;state.movVideo={};state.movFix={};aplicarMov(d);lsSet(P_MOV,d);const el=document.getElementById("mov");if(el&&el.dataset.nome&&!(document.activeElement&&document.activeElement.id==="mov-url"))el.innerHTML=movHTML(el.dataset.nome,el.dataset.how,"");if(state.tab==="dia")renderRemoto()})}catch(e){}}
  return state.movMap;
 }
@@ -1787,16 +1787,24 @@ document.addEventListener("click",e=>{
 },true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("mov-aberto"))fecharMov()});
 const movBtn=(t,how,cls)=>{const n=nomeEx(t);return ehNomeEx(n)?`<button type="button" class="mov-btn${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver como fazer ${esc(n)}">▶ Como fazer</button>`:""};
-/* demonstração já no treino: carrega o catálogo e as escolhas salvas; a IA só liga o que não está na tabela fixa */
+/* demonstração já no treino: carrega o catálogo e as escolhas salvas; a IA só liga o que não está na tabela fixa.
+   Roda no máximo uma vez a cada 20 s e só redesenha se algo mudou (antes, sem login, ficava num ciclo que congelava o app). */
+const assinaturaMov=()=>[CAT?1:0,Object.keys(state.movMap||{}).length,Object.keys(state.movVideo||{}).length,Object.keys(state.movFix||{}).length,Object.keys(state.movPassos||{}).length].join("|");
 function prepararMov(){
- const id=state.week&&state.week.id;if(!id||state.movPrepId===id||state.movBusy||Date.now()-(state.movFalhou||0)<120000)return;
- state.movBusy=true;
+ const id=state.week&&state.week.id,agora=Date.now();
+ if(!id||state.movBusy||state.movPrepId===id||agora-(state.movUltima||0)<20000||agora-(state.movFalhou||0)<120000)return;
+ state.movBusy=true;state.movUltima=agora;
+ const antes=assinaturaMov();
  (async()=>{
   await Promise.all([catalogo(),mapaMov()]);
-  if(state.tab==="dia")renderRemoto();/* a tabela fixa já resolve a maioria: mostra logo */
   for(let n=0;n<3;n++){const falta=nomesSemana().filter(x=>!movEx(x).conhecido);if(!falta.length)break;await ligarMov(falta)}
+  /* com login, a semana fica pronta; sem login, tenta de novo depois (no máximo a cada 20 s) */
   if(state.movOk){state.movPrepId=id;prepararPassos()}
- })().catch(()=>{state.movFalhou=Date.now()}).finally(()=>{state.movBusy=false;if(state.tab==="dia")renderRemoto();const a=document.activeElement,tr=document.getElementById("treino");if(T.s&&!(a&&tr&&tr.contains(a)&&/^(INPUT|SELECT)$/.test(a.tagName)))renderTreino()});
+ })().catch(()=>{state.movFalhou=Date.now()}).finally(()=>{
+  state.movBusy=false;
+  if(assinaturaMov()===antes)return;/* nada mudou: não redesenha */
+  setTimeout(()=>{if(state.tab==="dia")renderRemoto();const a=document.activeElement,tr=document.getElementById("treino");if(T.s&&!(a&&tr&&tr.contains(a)&&/^(INPUT|SELECT)$/.test(a.tagName)))renderTreino()},0);
+ });
 }
 /* passo a passo da semana toda numa chamada só: traduz e adapta o original de cada exercício (ou escreve, se não houver imagem)
    e guarda em movimentos/v2 "passos" para os dois. Cada exercício só passa por aqui uma vez na vida. */
@@ -4282,7 +4290,15 @@ let unsubWeek=[];
 function syncRH(){const W=state.rh&&state.rh.weeks&&state.rh.weeks[state.week.id];if(W)Object.assign(W,{res:state.res,log:state.log,plan:state.week})}
 /* atualização vinda do outro aparelho: se a pessoa está digitando, espera ela sair do campo para redesenhar */
 function digitando(){const a=document.activeElement,v=document.getElementById("view");return !!(a&&v&&v.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=="checkbox"&&a.type!=="radio")}
-function renderRemoto(){if(digitando()){state.pendRender=true;return}render()}
+/* atualizações que chegam da nuvem ou de tarefas em segundo plano: no máximo um redesenho por quadro de tela.
+   Assim nenhum ciclo de atualizações consegue travar o app. */
+let renderPendente=false;
+function renderRemoto(){
+ if(digitando()){state.pendRender=true;return}
+ if(renderPendente)return;renderPendente=true;
+ const fazer=()=>{if(!renderPendente)return;renderPendente=false;if(digitando()){state.pendRender=true;return}render()};
+ if(typeof requestAnimationFrame==="function"&&document.visibilityState==="visible"){requestAnimationFrame(fazer);setTimeout(fazer,250)}else setTimeout(fazer,0);
+}
 function bindWeekWatchers(){
  unsubWeek.forEach(fn=>{try{fn()}catch(e){}});
  unsubWeek=[];
