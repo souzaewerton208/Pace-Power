@@ -18,6 +18,41 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..100,400..900;1,62..100,900&display=swap" rel="stylesheet">
 <script>
+/* Socorro na abertura: se algo falhar enquanto o app abre (ex.: cópia antiga guardada no aparelho, que no iPhone é
+   separada entre o ícone da tela inicial e o Safari), mostra o erro e oferece limpar só a cópia deste aparelho.
+   Os dados continuam na nuvem e voltam sozinhos. */
+(function(){
+ var mostrado=false;
+ function tela(msg){
+  if(mostrado||window.__ppOk)return;mostrado=true;
+  var d=document.createElement("div");
+  d.setAttribute("role","alertdialog");
+  d.style.cssText="position:fixed;inset:0;z-index:99999;background:#EEF1F7;color:#141B3C;font:16px/1.45 system-ui,-apple-system,sans-serif;padding:calc(24px + env(safe-area-inset-top,0px)) 20px 24px;overflow:auto";
+  d.innerHTML='<h2 style="margin:0 0 8px;font-size:22px">O app não abriu direito</h2>'
+   +'<p style="margin:0 0 14px">Isso costuma ser uma cópia antiga guardada neste aparelho. Seus treinos e registros estão salvos na nuvem.</p>'
+   +'<button id="pp-r1" style="display:block;width:100%;min-height:48px;margin:0 0 10px;border:0;border-radius:999px;background:#141B3C;color:#fff;font:inherit;font-weight:700">Tentar de novo</button>'
+   +'<button id="pp-r2" style="display:block;width:100%;min-height:48px;margin:0 0 16px;border:1px solid #141B3C;border-radius:999px;background:transparent;color:#141B3C;font:inherit;font-weight:700">Limpar a cópia deste aparelho e abrir</button>'
+   +'<p style="margin:0;font-size:13px;color:#5b6480">Detalhe do erro (mande um print se continuar): <br><code style="word-break:break-all"></code></p>';
+  d.querySelector("code").textContent=String(msg||"sem detalhe").slice(0,400);
+  (document.body||document.documentElement).appendChild(d);
+  d.querySelector("#pp-r1").onclick=function(){location.reload()};
+  d.querySelector("#pp-r2").onclick=function(){
+   try{var guardar={"pp2:eu":1,"pp2:push-id":1,"pp-tema":1};for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&k.indexOf("pp2:")===0&&!guardar[k])localStorage.removeItem(k)}}catch(e){}
+   var fim=function(){location.replace("/?limpo="+Date.now())};
+   try{Promise.all([
+    window.caches?caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}):0,
+    navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}):0
+   ]).then(fim,fim)}catch(e){fim()}
+  };
+ }
+ window.__ppSocorro=tela;
+ window.addEventListener("error",function(e){if(!window.__ppOk)tela((e&&e.message)+(e&&e.lineno?" (linha "+e.lineno+")":""))});
+ window.addEventListener("unhandledrejection",function(e){if(!window.__ppOk)tela("promessa: "+(e&&e.reason&&(e.reason.message||e.reason)))});
+ /* não terminou de abrir em 12 s: oferece a mesma ajuda */
+ setTimeout(function(){if(!window.__ppOk)tela("O app não terminou de abrir em 12 segundos.")},12000);
+})();
+</script>
+<script>
 /* tema claro ou escuro: escolha salva neste aparelho; sem escolha, segue o celular. Roda antes de desenhar, sem piscar. */
 (function(){
  var mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
@@ -4282,6 +4317,7 @@ async function initCloud(){
 }
 
 (function init(){
+ try{
  const w=lsGet(P_PLAN);if(valid(w)){state.week=w;state.currentId=w.id}
  applyLog(lsGet(pLog()));applyCfg(lsGet(P_CFG));
  const lr=lsGet(pRes());if(lr)state.res={pace:lr.pace||{},power:lr.power||{}};
@@ -4290,6 +4326,15 @@ async function initCloud(){
  /* perfil deste celular; na primeira vez pergunta quem está usando */
  state.eu=lsGet("eu");aplicarEu();if(!state.eu)state.sheet="eu";
  state.dia=Math.max(0,todayIdx());state.diaRef=new Date().toDateString();render();
+ }catch(err){
+  /* a cópia guardada neste aparelho quebrou a abertura: limpa uma vez e recarrega (os dados voltam da nuvem) */
+  console.error("Abertura:",err);
+  let tentou=false;try{tentou=sessionStorage.getItem("pp-retry")==="1";sessionStorage.setItem("pp-retry","1")}catch(e){}
+  if(!tentou){try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf(LS)===0&&k!==LS+"eu"&&k!==LS+"push-id")localStorage.removeItem(k)}}catch(e){}location.reload();return}
+  if(window.__ppSocorro)window.__ppSocorro((err&&err.message)||String(err));return;
+ }
+ try{sessionStorage.removeItem("pp-retry")}catch(e){}
+ window.__ppOk=true;
  /* app aberto em segundo plano de um dia para o outro: ao voltar, vai para o dia de hoje */
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;const h=new Date().toDateString();if(h===state.diaRef)return;state.diaRef=h;const i=todayIdx();if(i>=0){state.dia=i;if(!T.s)render()}});
  initCloud();

@@ -3,7 +3,7 @@
 //   Assim cada atualização publicada na Vercel chega na hora, sem ficar presa numa versão velha.
 // - Arquivos fixos de terceiros (Firebase, fontes, bibliotecas) vêm da cópia guardada e se atualizam por trás.
 // - Nada de dados: Firestore, login e a IA (/api) nunca passam por aqui.
-const CACHE = "pp-v2";
+const CACHE = "pp-v3";
 const FIXOS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-180.png"];
 const CDN = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|cdnjs\.cloudflare\.com\/)/;
 
@@ -39,8 +39,12 @@ self.addEventListener("fetch", (e) => {
   // páginas do app: rede primeiro, cópia guardada se estiver sem internet
   if (req.mode === "navigate" && url.origin === location.origin) {
     e.respondWith(
-      fetch(req).then((r) => { const c = r.clone(); caches.open(CACHE).then((k) => k.put("/", c)); return r; })
-        .catch(() => caches.match("/"))
+      fetch(req).then((r) => {
+        // o Safari no modo app (ícone da tela inicial) recusa página que veio de redirecionamento: entrega uma cópia limpa
+        const limpa = r.redirected ? r.text().then((t) => new Response(t, { status: r.status, headers: r.headers })) : Promise.resolve(r);
+        return limpa.then((ok) => { if (ok.ok) { const c = ok.clone(); caches.open(CACHE).then((k) => k.put("/", c)); } return ok; });
+      })
+        .catch(() => caches.match("/").then((m) => m || fetch(req)))
     );
     return;
   }
