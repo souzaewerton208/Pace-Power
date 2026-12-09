@@ -243,6 +243,9 @@ li>.mov-btn{display:flex;width:max-content}
 .mov-passos{margin:8px 0;padding-left:20px;display:grid;gap:4px}
 .mov-link{display:flex;gap:6px}.mov-link input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:16px}
 .mov-clr{display:block;clear:both}
+.exec-dicas{display:flex;flex-wrap:wrap;gap:4px 6px;margin:4px 0 2px}.exec-dicas span{font-size:var(--fs-xs);font-weight:700;color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);border-radius:999px;padding:2px 8px}
+.tr-itens .exec-dicas span{color:#fff;background:rgba(255,255,255,.14)}
+.exec{margin:4px 0 0;font-size:var(--fs-sm)}.exec summary{cursor:pointer;font-weight:700;font-size:var(--fs-xs);color:var(--ink);min-height:28px;display:flex;align-items:center}.exec ol{margin:4px 0 0;padding-left:18px;display:grid;gap:3px;color:var(--ink-2,var(--ink));line-height:1.4}.exec-erros{margin:6px 0 0;font-size:var(--fs-xs);color:var(--bad)}
 @media (prefers-reduced-motion:reduce){.mov-mini img.b{animation:none;opacity:0}}
 .mov{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
 .mov[hidden]{display:none}
@@ -1792,8 +1795,42 @@ function prepararMov(){
   await Promise.all([catalogo(),mapaMov()]);
   if(state.tab==="dia")renderRemoto();/* a tabela fixa já resolve a maioria: mostra logo */
   for(let n=0;n<3;n++){const falta=nomesSemana().filter(x=>!movEx(x).conhecido);if(!falta.length)break;await ligarMov(falta)}
-  if(state.movOk)state.movPrepId=id;
+  if(state.movOk){state.movPrepId=id;prepararPassos()}
  })().catch(()=>{state.movFalhou=Date.now()}).finally(()=>{state.movBusy=false;if(state.tab==="dia")renderRemoto();const a=document.activeElement,tr=document.getElementById("treino");if(T.s&&!(a&&tr&&tr.contains(a)&&/^(INPUT|SELECT)$/.test(a.tagName)))renderTreino()});
+}
+/* passo a passo da semana toda numa chamada só: traduz e adapta o original de cada exercício (ou escreve, se não houver imagem)
+   e guarda em movimentos/v2 "passos" para os dois. Cada exercício só passa por aqui uma vez na vida. */
+async function prepararPassos(){
+ if(state.passosBusy||!state.movOk||Date.now()-(state.passosFalhou||0)<300000)return;
+ const P=state.movPassos||(state.movPassos={}),vistos=new Set(),falta=[];
+ for(const n of nomesSemana()){const m=movEx(n),ch=m.e?m.e[0]:m.k;if(!ch||P[ch]||vistos.has(ch))continue;vistos.add(ch);falta.push({ch,n,e:m.e})}
+ if(!falta.length)return;
+ state.passosBusy=true;
+ try{
+  const lote=falta.slice(0,20);
+  const orig=await Promise.all(lote.map(x=>x.e?fetch(`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@${CAT.sha}/exercises/${encodeURIComponent(x.e[0])}.json`).then(r=>r.json()).then(j=>j.instructions||[]).catch(()=>[]):Promise.resolve([])));
+  const txt=lote.map((x,i)=>`### ${x.ch}\nNome no app: ${x.n}${x.e?` (referência: ${x.e[1]})`:""}\n${orig[i].length?orig[i].map((s,j)=>`${j+1}. ${s}`).join("\n"):"(sem instruções: escreva você, como treinador de força e HYROX)"}`).join("\n\n");
+  const r=await geminiJson(`Você é treinador de força e HYROX. Para cada exercício abaixo, traduza para o português do Brasil e adapte as instruções em linguagem simples (ou escreva, quando não houver).
+Responda APENAS com JSON: {"<código depois de ###>":{"passos":["3 a 6 passos curtos, na ordem"],"dicas":["2 ou 3 dicas curtíssimas do tipo que o treinador fala na hora, até 5 palavras cada (ex.: 'peito aberto', 'joelhos para fora')"],"erros":["2 erros comuns, curtos"]}}.
+
+${txt}`);
+  if(!r||typeof r!=="object")throw new Error("sem resposta");
+  const novos={};
+  for(const x of lote){const o=r[x.ch];if(o&&Array.isArray(o.passos)&&o.passos.length)novos[x.ch]={p:o.passos.slice(0,8).map(String),d:(o.dicas||[]).slice(0,4).map(String),e:(o.erros||[]).slice(0,3).map(String)}}
+  if(!Object.keys(novos).length)throw new Error("vazio");
+  Object.assign(P,novos);mergeNow(P_MOV,{passos:novos},{}).catch(()=>{});
+  if(state.tab==="dia")renderRemoto();
+  if(falta.length>lote.length)setTimeout(prepararPassos,1500);
+ }catch(e){state.passosFalhou=Date.now()}
+ finally{state.passosBusy=false}
+}
+/* ao lado da imagem, no treino: dicas sempre visíveis e o passo a passo num toque */
+function execHTML(t,cls){
+ const m=movEx(t);if(!m.n||!ehNomeEx(m.n))return "";
+ const P=(state.movPassos||{})[m.e?m.e[0]:m.k];if(!P)return "";
+ const dicas=(P.d||[]).length?`<span class="exec-dicas">${P.d.slice(0,3).map(x=>`<span>✓ ${esc(x)}</span>`).join("")}</span>`:"";
+ if(cls==="tr")return dicas;
+ return `${dicas}<details class="exec"><summary>Passo a passo</summary><ol>${P.p.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>${(P.e||[]).length?`<p class="exec-erros">Evite: ${P.e.map(esc).join(" · ")}</p>`:""}</details>`;
 }
 /* miniatura: imagem (posição inicial e final alternando) ou capa do vídeo salvo; toque para ampliar */
 function movMini(t,how,cls){
@@ -1818,7 +1855,7 @@ function item(i,pace,ctx){
  const de=+o.desc&&!(ctx&&ctx.b&&+ctx.b.voltas>1)?`descanso ${segTxt(+o.desc)}`:"";
  const meta=[cg?`<span class="cg">Carga: ${esc(nm(cg))}</span>`:"",de?`<span>${de}</span>`:""].filter(Boolean).join("");
  const dose=doseTxt(i,ctx&&ctx.b);
- prepararMov();return `<li${pr?` class="princ"`:""}>${movMini(t,d)}${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Exercício de referência do dia: registre kg, repetições e RIR no modo treino ou depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}${movBtnSem(t,d)}<span class="mov-clr"></span></li>`;
+ prepararMov();return `<li${pr?` class="princ"`:""}>${movMini(t,d)}${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Exercício de referência do dia: registre kg, repetições e RIR no modo treino ou depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}${execHTML(t)}${movBtnSem(t,d)}<span class="mov-clr"></span></li>`;
 }
 const descP=s=>s.desc?`<p class="desc">${esc(nm(s.desc))}</p>`:"";
 function blocos(s,pace,who,d){
@@ -2360,7 +2397,7 @@ function renderTreino(){
   <div class="tr-corpo">
    <p class="tr-bl">${esc(nm(b.nome||"Treino"))}</p>
    ${v>1?`<div class="tr-round"><button data-tr="r-" aria-label="Round anterior">−</button><span>Round <b>${x.round}</b> de ${v}</span><button data-tr="r+" aria-label="Próximo round">+</button></div>`:""}
-   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${movMini(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${esc(nm(txtI(i)))}${movBtnSem(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}<span class="mov-clr"></span></li>`}).join("")}</ol>
+   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${movMini(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${esc(nm(txtI(i)))}${execHTML(txtI(i),"tr")}${movBtnSem(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}<span class="mov-clr"></span></li>`}).join("")}</ol>
    ${comoBloco(b)?`<p class="tr-como">${comoBloco(b)}</p>`:""}
   </div>
   <div class="tr-relogio"><div id="tr-clock" class="tr-clock${c?" conta":""}">${relogioTxt()}</div><p id="tr-modo" class="tr-modo">${modoTxt()}</p>
