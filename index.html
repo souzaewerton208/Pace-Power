@@ -164,6 +164,26 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 .tr-itens .cg-row input,.tr-itens .cg-row select{width:100%;min-height:42px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:6px;font:inherit;font-size:var(--fs-sm)}
 .tr-itens .cg-row select option{color:#000}
 .tr-itens .cg-row input::placeholder{color:rgba(255,255,255,.7)}
+.mov-btn{display:inline-flex;align-items:center;gap:4px;margin:4px 0 0;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-xs);font-weight:700;cursor:pointer}
+li>.mov-btn{display:flex;width:max-content}
+.mov-btn.tr{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;margin-left:0}
+.mov{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
+.mov[hidden]{display:none}
+.mov-fundo{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.mov-box{position:relative;width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--surface);color:var(--ink);border-radius:18px 18px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+@media(min-width:700px){.mov{align-items:center}.mov-box{border-radius:18px}}
+.mov-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;font-size:var(--fs-lg)}
+.mov-x{width:var(--hit);height:var(--hit);border:0;border-radius:50%;background:var(--surface-2);color:var(--ink);font-size:1.1rem;cursor:pointer;flex:none}
+.mov-img{position:relative;aspect-ratio:4/3;background:#fff;border-radius:12px;overflow:hidden}
+.mov-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.mov-img img.b{animation:movTroca 1.8s steps(1) infinite}
+@keyframes movTroca{0%{opacity:0}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.mov-img{display:grid;grid-template-columns:1fr 1fr;gap:4px;aspect-ratio:auto}.mov-img img{position:static;height:auto}.mov-img img.b{animation:none;opacity:1}}
+.mov-vazio{padding:26px 14px;text-align:center;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:var(--fs-sm)}
+.mov-fonte{margin:6px 0 0;font-size:var(--fs-xs);color:var(--muted)}
+.mov-how{margin:12px 0 0;font-size:var(--fs-sm);line-height:1.45}
+.mov-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.mov-acoes .btn{flex:1 1 auto;text-align:center;text-decoration:none}
+body.mov-aberto{overflow:hidden}
 .pront{--c:var(--muted);border:1px solid var(--line);border-left:4px solid var(--c);background:var(--surface);border-radius:var(--r-md);margin:0 0 10px;padding:0}
 .pront.ok{--c:var(--ok)} .pront.mid{--c:var(--warn)} .pront.low{--c:var(--bad)}
 .pront summary{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 12px;cursor:pointer;font-size:var(--fs-md);font-weight:700;list-style:none}
@@ -1452,6 +1472,78 @@ function sugestaoHist(i,ctx){
 }
 /* dose do exercício sempre à vista, a partir dos números (séries, repetições ou tempo, lados):
    "3 × 10", "4 × 40 s", "10 reps por lado"; em circuito é o que se faz em cada round */
+/* ===== Como fazer: demonstração do movimento =====
+   Base: free-exercise-db (domínio público, Unlicense), 873 exercícios com foto da posição inicial e da final,
+   alternadas como um GIF. O catálogo fica em /movimentos.json e as fotos vêm do jsDelivr (versão fixa).
+   A IA liga o nome em português ao exercício da base uma vez por nome, para a semana toda de uma vez,
+   e guarda em "movimentos/v2" (vale para os dois). Sem equivalente fiel ("-"): só a explicação e o vídeo. */
+const P_MOV="movimentos/v2";
+let CAT=null;
+async function catalogo(){
+ if(CAT)return CAT;
+ const j=await fetch("/movimentos.json").then(r=>{if(!r.ok)throw new Error("catálogo "+r.status);return r.json()});
+ CAT={sha:j.sha,ex:j.ex,porId:new Map(j.ex.map(e=>[e[0],e]))};return CAT;
+}
+const fotoMov=(id,n)=>`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@${CAT.sha}/exercises/${encodeURIComponent(id).replace(/%2F/g,"/")}/${n}.jpg`;
+async function mapaMov(){
+ if(state.movMap)return state.movMap;
+ const d=(await load(P_MOV).catch(()=>null))||{};state.movMap=d.map||{};return state.movMap;
+}
+/* nomes de exercício da semana atual (para ligar todos numa chamada só) */
+function nomesSemana(){
+ const out=new Set();
+ (state.week.dias||[]).forEach(d=>[d.power,d.pace&&d.pace.a,d.pace&&d.pace.b].forEach(s=>(s&&s.blocos||[]).forEach(b=>(b.itens||[]).forEach(i=>{const n=nomeEx(txtI(i));if(n&&n.length>2)out.add(n)}))));
+ return [...out];
+}
+async function ligarMov(nomes){
+ const cat=await catalogo(),mapa=await mapaMov();
+ const falta=[...new Set(nomes)].filter(n=>!(slugEx(n) in mapa)).slice(0,80);if(!falta.length)return;
+ const lista=cat.ex.map(e=>`${e[0]}|${e[1]}${e[2]?` (${e[2]})`:""}`).join("\n");
+ const r=await geminiJson(`Ligue cada exercício (escrito em português) ao "id" do catálogo que mostra o MESMO movimento, de preferência com o mesmo implemento (barra, halter, kettlebell, máquina, cabo, elástico, peso do corpo). Variações próximas valem (ex.: "agachamento búlgaro" → um split squat com o pé de trás elevado ou com halteres; "remada curvada" → bent over barbell row). Se não houver equivalente fiel no catálogo (ex.: wall ball, sled push, SkiErg, Copenhagen, movimentos de Crossfit que não estão na lista), use null: é melhor nenhuma imagem do que a imagem de outro movimento.
+Responda APENAS com um objeto JSON {"<nome exatamente como veio>":"<id ou null>"}.
+Exercícios:
+${falta.join("\n")}
+Catálogo (id|nome em inglês (implemento)):
+${lista}`);
+ const novos={};
+ falta.forEach(n=>{const id=r&&typeof r==="object"?r[n]:null;novos[slugEx(n)]=id&&cat.porId.has(id)?id:"-"});
+ Object.assign(mapa,novos);
+ mergeNow(P_MOV,{map:novos},{map:mapa}).catch(()=>{});
+}
+function movHTML(nome,how,st){
+ const sl=slugEx(nome),id=state.movMap&&state.movMap[sl],e=id&&id!=="-"&&CAT?CAT.porId.get(id):null;
+ const yt=`https://www.youtube.com/results?search_query=${encodeURIComponent(nome+" execução correta")}`;
+ const img=st?`<div class="mov-vazio">${esc(st)}</div>`
+  :e?`<div class="mov-img" aria-label="Demonstração: posição inicial e final"><img src="${fotoMov(e[0],0)}" alt="${esc(nome)}: posição inicial" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="${esc(nome)}: posição final" decoding="async">`:""}</div>
+    <p class="mov-fonte">Referência: ${esc(e[1])} · imagens free-exercise-db</p>`
+  :`<div class="mov-vazio">Ainda não temos imagem deste movimento. Veja o vídeo curto abaixo.</div>`;
+ return `<div class="mov-fundo" data-mov-x></div><div class="mov-box" role="dialog" aria-modal="true" aria-label="Como fazer: ${esc(nome)}">
+  <div class="mov-top"><b>${esc(nome)}</b><button class="mov-x" data-mov-x aria-label="Fechar">✕</button></div>
+  ${img}
+  ${how?`<p class="mov-how"><b>Como fazer:</b> ${esc(nm(how))}</p>`:""}
+  <div class="mov-acoes"><a class="btn" href="${yt}" target="_blank" rel="noopener">▶ Ver vídeo curto</a>${e?`<button class="btn ghost" data-mov-errada="${esc(nome)}">Imagem errada</button>`:""}</div></div>`;
+}
+async function abrirMov(nome,how){
+ let el=document.getElementById("mov");if(!el){el=document.createElement("div");el.id="mov";el.className="mov";document.body.appendChild(el)}
+ const mostrar=st=>{el.innerHTML=movHTML(nome,how,st);el.dataset.nome=nome;el.dataset.how=how||""};
+ el.hidden=false;document.body.classList.add("mov-aberto");mostrar("Carregando…");
+ try{
+  await Promise.all([catalogo(),mapaMov()]);
+  if(!(slugEx(nome) in state.movMap)){mostrar("Procurando a demonstração deste movimento…");await ligarMov([nome,...nomesSemana()])}
+  if(el.dataset.nome===nome)mostrar("");
+ }catch(e){if(el.dataset.nome===nome){el.innerHTML=movHTML(nome,how,"");el.querySelector(".mov-vazio")&&(el.querySelector(".mov-vazio").textContent="Não deu para buscar a imagem agora. Veja o vídeo curto abaixo.")}}
+ const x=el.querySelector(".mov-x");if(x)x.focus();
+}
+function fecharMov(){const el=document.getElementById("mov");if(el){el.hidden=true;el.innerHTML="";el.dataset.nome=""}document.body.classList.remove("mov-aberto")}
+document.addEventListener("click",e=>{
+ const b=e.target.closest&&e.target.closest("[data-mov]");if(b){e.preventDefault();e.stopPropagation();abrirMov(b.dataset.mov,b.dataset.how||"");return}
+ if(e.target.closest&&e.target.closest("[data-mov-x]")){fecharMov();return}
+ const w=e.target.closest&&e.target.closest("[data-mov-errada]");
+ if(w){const n=w.dataset.movErrada,sl=slugEx(n);state.movMap[sl]="-";mergeNow(P_MOV,{map:{[sl]:"-"}},{map:state.movMap}).catch(()=>{});
+  const el=document.getElementById("mov");el.innerHTML=movHTML(n,el.dataset.how,"");aviso("Ok, a imagem foi tirada deste exercício.")}
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("mov-aberto"))fecharMov()});
+const movBtn=(t,how,cls)=>{const n=nomeEx(t);return n&&n.length>2?`<button type="button" class="mov-btn${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver como fazer ${esc(n)}">▶ Como fazer</button>`:""};
 function doseTxt(i,b){
  if(!i||typeof i!=="object")return "";
  const se=+i.series||0,re=+i.reps||0,sg=+i.seg||0,lado=+i.lados>1?" por lado":"";
@@ -1466,7 +1558,7 @@ function item(i,pace,ctx){
  const de=+o.desc&&!(ctx&&ctx.b&&+ctx.b.voltas>1)?`descanso ${segTxt(+o.desc)}`:"";
  const meta=[cg?`<span class="cg">Carga: ${esc(nm(cg))}</span>`:"",de?`<span>${de}</span>`:""].filter(Boolean).join("");
  const dose=doseTxt(i,ctx&&ctx.b);
- return `<li${pr?` class="princ"`:""}>${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Este é o exercício de referência do dia: registre a carga da série mais pesada depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}</li>`;
+ return `<li${pr?` class="princ"`:""}>${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Exercício de referência do dia: registre kg, repetições e RIR no modo treino ou depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}${movBtn(t,d)}</li>`;
 }
 const descP=s=>s.desc?`<p class="desc">${esc(nm(s.desc))}</p>`:"";
 function blocos(s,pace,who,d){
@@ -1806,7 +1898,7 @@ function anilhas(total,barra){
 function ultimaHTML(who,d,s){
  const pi=principalDe(s);if(!pi)return "";
  const ex=nomeEx(txtI(pi)),uv=ultimaVez(who,ex,addDias(state.week.id,d));
- if(!uv)return `<span class="ultima">Principal de hoje: <b>${esc(ex)}</b>. Registre a carga depois do treino para o app sugerir a progressão.</span>`;
+ if(!uv)return `<span class="ultima">Principal de hoje: <b>${esc(ex)}</b>. Registre kg, repetições e RIR no modo treino ou depois dele para o app sugerir a progressão.</span>`;
  const u=uv.u,sobe=u.reps>=5?{kg:u.kg+2.5,reps:u.reps}:{kg:u.kg,reps:u.reps+1},alvo=sobe.kg;
  const aq=[[.4,8],[.6,5],[.8,3]].map(([p,r])=>`${num(arred(alvo*p,2.5))} kg × ${r}`).join(", ");
  return `<span class="ultima">Da última vez (${esc(fmt(new Date(u.data+"T12:00:00")))}): <b>${esc(ex)} ${num(u.kg)} kg × ${u.reps}</b>. Hoje tente <b>${num(sobe.kg)} kg × ${sobe.reps}</b>${uv.serie.length>1?` · 1RM: ${uv.serie.map(x=>num(x.rm)).join(" → ")} kg`:""}</span>
@@ -1977,7 +2069,7 @@ function renderTreino(){
   <div class="tr-corpo">
    <p class="tr-bl">${esc(nm(b.nome||"Treino"))}</p>
    ${v>1?`<div class="tr-round"><button data-tr="r-" aria-label="Round anterior">−</button><span>Round <b>${x.round}</b> de ${v}</span><button data-tr="r+" aria-label="Próximo round">+</button></div>`:""}
-   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${esc(nm(txtI(i)))}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}</li>`}).join("")}</ol>
+   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${esc(nm(txtI(i)))}${movBtn(txtI(i),i&&typeof i==="object"?i.d:"","tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}</li>`}).join("")}</ol>
    ${comoBloco(b)?`<p class="tr-como">${comoBloco(b)}</p>`:""}
   </div>
   <div class="tr-relogio"><div id="tr-clock" class="tr-clock${c?" conta":""}">${relogioTxt()}</div><p id="tr-modo" class="tr-modo">${modoTxt()}</p>
