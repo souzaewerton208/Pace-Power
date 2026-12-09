@@ -177,6 +177,33 @@ li>.mov-btn{display:flex;width:max-content}
 .mov-video.horiz{aspect-ratio:16/9;width:100%}
 .mov-video.vert{aspect-ratio:9/16;width:min(100%,calc(64vh * 9 / 16))}
 .mov-fmt{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;font-size:var(--fs-xs);color:var(--muted)}.mov-fmt button{min-height:32px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}.mov-fmt button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.ficha-abas{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0 4px;padding:4px;background:var(--surface-2);border-radius:12px;position:sticky;top:-14px;z-index:1}
+.ficha-abas button{min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-weight:700;font-size:var(--fs-sm);cursor:pointer}
+.ficha-abas button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ficha-corpo{padding-top:6px}
+.ficha-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ficha-chips span{padding:4px 10px;border-radius:999px;background:var(--surface-2);font-size:var(--fs-xs);font-weight:700}
+.ficha-musc{display:grid;gap:6px;margin:6px 0 4px}.ficha-musc small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-bottom:3px}
+.mchip{display:inline-block;margin:0 4px 4px 0;padding:3px 9px;border-radius:999px;border:1px solid var(--line);font-size:var(--fs-xs)}.mchip.p{background:var(--ink);border-color:var(--ink);color:var(--on-ink);font-weight:700}
+.ficha-sec{margin-top:14px}.ficha-sec h4{margin:0 0 6px;font-size:var(--fs-md);display:flex;align-items:center;gap:6px}.ficha-sec h4 small{font-weight:400;color:var(--muted)}
+.ficha-sec p{margin:0;font-size:var(--fs-sm);line-height:1.45}
+.ficha-hoje{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.ficha-passos,.ficha-dicas,.ficha-erros{margin:0;padding-left:20px;display:grid;gap:6px;font-size:var(--fs-sm);line-height:1.45}
+.ficha-dicas li::marker{content:"✓  ";color:var(--ok)}.ficha-erros li::marker{content:"✕  ";color:var(--bad)}
+.ficha-alt{display:flex;flex-wrap:wrap;gap:6px}.ficha-alt button{min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.ficha-vazio{margin:14px 0;padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:var(--fs-sm);text-align:center}
+.ficha-graf{width:100%;height:auto;display:block;background:var(--surface-2);border-radius:10px}
+.ficha-eixo{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin:4px 2px 8px}
+.ficha-hist{list-style:none;margin:0;padding:0;display:grid}.ficha-hist li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line-2);font-size:var(--fs-sm)}.ficha-hist li span{color:var(--muted)}.ficha-hist li b{text-align:right;font-variant-numeric:tabular-nums}.ficha-hist li small{grid-column:1/-1;color:var(--muted);font-size:var(--fs-xs)}
+.ficha-recs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ficha-recs div{background:var(--surface-2);border-radius:10px;padding:8px;text-align:center}.ficha-recs small{display:block;font-size:var(--fs-xs);color:var(--muted)}.ficha-recs b{display:block;font-size:var(--fs-lg);font-variant-numeric:tabular-nums}.ficha-recs span{font-size:var(--fs-xs);color:var(--muted)}
+.ficha-tab{width:100%;border-collapse:collapse;margin-top:10px;font-size:var(--fs-sm)}.ficha-tab th{text-align:left;color:var(--muted);font-weight:600;font-size:var(--fs-xs);padding:4px 0}.ficha-tab td{padding:6px 0;border-top:1px solid var(--line-2);font-variant-numeric:tabular-nums}.ficha-tab td+td,.ficha-tab th+th{text-align:right}
+.pt-dot{width:9px;height:9px;border-radius:50%;display:inline-block}.pt-dot.po{background:var(--power)}.pt-dot.pa{background:var(--pace)}
+.ex-busca{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;margin:4px 0 10px}
+.ex-grupos{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;scrollbar-width:none}.ex-grupos button{flex:none;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-sm);font-weight:700;cursor:pointer}.ex-grupos button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.ex-lista{display:grid;gap:8px}
+.ex-item{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:12px;width:100%;padding:8px;border:1px solid var(--line-2);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ex-capa{width:72px;aspect-ratio:4/3;border-radius:9px;overflow:hidden;background:#fff;display:grid;place-items:center;color:var(--muted)}.ex-capa img{width:100%;height:100%;object-fit:cover}
+.ex-txt b{display:block;font-size:var(--fs-md)}.ex-txt small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:2px}
+.ex-reg{min-width:26px;height:26px;padding:0 6px;border-radius:999px;background:var(--surface-2);font-size:var(--fs-xs);font-weight:800;display:grid;place-items:center}
 .mov-salvar{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:var(--fs-sm)}.mov-salvar summary{font-weight:700;cursor:pointer;min-height:28px}
 .mov-passos{margin:8px 0;padding-left:20px;display:grid;gap:4px}
 .mov-link{display:flex;gap:6px}.mov-link input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:16px}
@@ -741,6 +768,7 @@ body.sheet-aberto{overflow:hidden}
     <button role="tab" data-tab="painel" aria-selected="false">Painel</button>
     <button role="tab" data-tab="resultados" aria-selected="false">Resultados</button>
     <button role="tab" data-tab="hyrox" aria-selected="false">HYROX</button>
+    <button role="tab" data-tab="exercicios" aria-selected="false">Exercícios</button>
     <button role="tab" data-tab="biblioteca" aria-selected="false">Biblioteca</button>
     <button role="tab" data-tab="nova" aria-selected="false">Nova semana</button>
   </nav>
@@ -1366,6 +1394,7 @@ function renderSheet(){
   :`<h3>Mais</h3>
     ${item("resultados","Resultados","Histórico das semanas e análise do treinador")}
     ${item("hyrox","HYROX","Meta de prova, estações e simulados")}
+    ${item("exercicios","Exercícios","Como fazer, histórico e recordes de cada exercício")}
     ${item("biblioteca","Biblioteca","Treinos do treinador para usar na semana")}
     ${item("nova","Nova semana","Montar a próxima semana com a IA")}
     <button class="sheet-item" data-sheet="eu"><b>Quem está usando</b><span>${esc(state.eu==="power"?NP():state.eu==="pace"?NA():state.eu==="ambos"?"Os dois":"Não escolhido")} · trocar</span></button>
@@ -1420,13 +1449,13 @@ function render(){
  document.body.dataset.tab=state.tab;
  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===state.tab));
  /* barra de baixo (celular): "Mais" fica marcado quando a aba aberta está dentro dele */
- const emMais=["resultados","hyrox","biblioteca","nova"].includes(state.tab);
+ const emMais=["resultados","hyrox","exercicios","biblioteca","nova"].includes(state.tab);
  document.querySelectorAll("#botnav button").forEach(b=>b.setAttribute("aria-current",(b.dataset.tab?b.dataset.tab===state.tab:emMais)?"page":"false"));
  const chip=document.getElementById("eu-chip");
  if(chip){const e=state.eu;chip.className="eu-chip "+(e==="power"?"po":e==="pace"?"pa":"");chip.innerHTML=`<i></i>${esc(e==="power"?NP():e==="pace"?NA():e==="ambos"?"Os dois":"Quem é você?")}`}
  renderSheet();
  clearTimeout(render.bd);render.bd=setTimeout(atualizarBadge,500);
- ({hyrox:vHyrox,dia:vDia,semana:vSemana,painel:vPainel,resultados:vRes,nutricao:vNutri,biblioteca:vBib,nova:vNova})[state.tab](document.getElementById("view"));
+ ({exercicios:vExercicios,hyrox:vHyrox,dia:vDia,semana:vSemana,painel:vPainel,resultados:vRes,nutricao:vNutri,biblioteca:vBib,nova:vNova})[state.tab](document.getElementById("view"));
  Object.entries(state.msgs||{}).forEach(([id,t])=>{const e=document.getElementById(id);if(e&&t)e.textContent=t});
  if(obsFocus){const ta=document.getElementById("diet-obs-input");if(ta&&ta.dataset.k===obsFocus.k){ta.focus();try{ta.setSelectionRange(obsFocus.s,obsFocus.e)}catch(e){}}}
 }
@@ -1501,12 +1530,17 @@ async function catalogo(){
  const j=await fetch("/movimentos.json").then(r=>{if(!r.ok)throw new Error("catálogo "+r.status);return r.json()});
  /* tabela fixa português → imagem, do termo mais longo para o mais curto ("agachamento frontal" antes de "agachamento") */
  const pt=(j.pt||[]).map(([k,id])=>[normPt(k),id,k]).sort((a,b)=>b[0].length-a[0].length);
- CAT={sha:j.sha,ex:j.ex,porId:new Map(j.ex.map(e=>[e[0],e])),pt};return CAT;
+ /* nomes da biblioteca: um por imagem (o primeiro termo da tabela) e um por movimento sem imagem */
+ const nomes=[],vistos=new Set(),sem=[];
+ for(const [k,id] of (j.pt||[])){if(id==="-"){sem.push(k);continue}if(vistos.has(id))continue;vistos.add(id);nomes.push([id,k])}
+ /* sem imagem: o termo mais curto representa as variações ("burpee" cobre "burpee broad jump") */
+ const curtos=[];sem.sort((a,b)=>normPt(a).length-normPt(b).length).forEach(k=>{const n=normPt(k);if(curtos.some(c=>n.includes(c)))return;curtos.push(n);nomes.push(["-",k])});
+ CAT={sha:j.sha,ex:j.ex,porId:new Map(j.ex.map(e=>[e[0],e])),pt,info:j.info||{},nomes};return CAT;
 }
 const fotoMov=(id,n)=>`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@${CAT.sha}/exercises/${encodeURIComponent(id).replace(/%2F/g,"/")}/${n}.jpg`;
 /* o que fica salvo para os dois: map (ligações feitas pela IA), fix (correções de vocês), video (vídeo escolhido por exercício) */
 /* antes do login lê a cópia do aparelho e tenta de novo depois; com o login, acompanha ao vivo (vídeo salvo por um aparece para o outro) */
-function aplicarMov(d){d=d||{};state.movMap=Object.assign(state.movMap||{},d.map||{});state.movFix=Object.assign(state.movFix||{},d.fix||{});state.movVideo=Object.assign(state.movVideo||{},d.video||{})}
+function aplicarMov(d){d=d||{};state.movPassos=Object.assign(state.movPassos||{},d.passos||{});state.movMap=Object.assign(state.movMap||{},d.map||{});state.movFix=Object.assign(state.movFix||{},d.fix||{});state.movVideo=Object.assign(state.movVideo||{},d.video||{})}
 async function mapaMov(){
  if(state.movMap&&state.movOk)return state.movMap;
  const pronto=!!(window.fb&&window.fb.ready);
@@ -1554,8 +1588,89 @@ ${lista}`);
 }
 /* id do vídeo a partir do link do YouTube (watch, youtu.be, shorts, embed) */
 const idYoutube=u=>{const s=String(u||"").trim(),m=s.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:""};
+/* ===== Ficha do exercício (modelo dos melhores apps: Hevy, Fitbod, Strong, TrainHeroic, MuscleWiki) =====
+   Abas: Como fazer (demonstração, músculos, passo a passo, dicas, erros comuns, alternativas) | Histórico (gráfico e registros) | Recordes.
+   Músculos, nível e tipo vêm do catálogo fixo. O passo a passo original (inglês) é traduzido e adaptado UMA vez por exercício
+   e fica salvo em movimentos/v2 (campo "passos") para os dois; sem IA, mostra o original. */
+const MUSC={quadriceps:"Quadríceps",shoulders:"Ombros",abdominals:"Abdômen",chest:"Peitoral",hamstrings:"Posteriores de coxa",triceps:"Tríceps",biceps:"Bíceps",lats:"Dorsais","middle back":"Meio das costas",calves:"Panturrilhas","lower back":"Lombar",forearms:"Antebraços",glutes:"Glúteos",traps:"Trapézio",adductors:"Adutores",neck:"Pescoço",abductors:"Abdutores"};
+const EQUIP={bands:"Elástico",barbell:"Barra","body only":"Peso do corpo",cable:"Cabo / polia",dumbbell:"Halteres","e-z curl bar":"Barra W","exercise ball":"Bola suíça","foam roll":"Rolo",kettlebells:"Kettlebell",machine:"Máquina","medicine ball":"Medicine ball",other:""};
+const NIVEL={beginner:"Iniciante",intermediate:"Intermediário",expert:"Avançado"},MECAN={compound:"Multiarticular",isolation:"Isolado"};
+const GRUPOS_EX=[["todos","Todos",[]],["pernas","Pernas",["quadriceps","hamstrings","glutes","calves","adductors","abductors"]],["costas","Costas",["lats","middle back","lower back","traps"]],["peito","Peito",["chest"]],["ombros","Ombros",["shoulders"]],["bracos","Braços",["biceps","triceps","forearms"]],["core","Core",["abdominals"]],["cond","HYROX e condicionamento",null]];
+const infoMov=id=>CAT&&CAT.info&&CAT.info[id]||null;
+const chaveEx=n=>{const m=movEx(n);return m.e?m.e[0]:m.k};
+/* registros de carga desse exercício (todas as variações que caem na mesma imagem/termo) */
+const histEx=(nome,who)=>{const ch=chaveEx(nome);return historicoCargas(who).filter(h=>chaveEx(h.ex)===ch)};
+function recordesEx(h){
+ if(!h.length)return null;
+ const maior=h.reduce((a,b)=>b.kg>a.kg||(b.kg===a.kg&&b.reps>a.reps)?b:a),rm=h.reduce((a,b)=>b.rm>a.rm?b:a);
+ const porReps=[1,3,5,8,10,12].map(n=>{const ok=h.filter(x=>x.reps>=n);return ok.length?{n,kg:Math.max(...ok.map(x=>x.kg))}:null}).filter(Boolean);
+ return {maior,rm,porReps,vezes:h.length,ultima:h[h.length-1]};
+}
+/* gráfico simples do 1RM estimado ao longo do tempo */
+function graficoRm(h,cor){
+ if(h.length<2)return "";
+ const W=300,H=90,p=8,vs=h.map(x=>x.rm),mn=Math.min(...vs),mx=Math.max(...vs),esc_=mx-mn||1;
+ const pts=h.map((x,i)=>[p+i*(W-2*p)/(h.length-1),H-p-(x.rm-mn)/esc_*(H-2*p)]);
+ return `<svg class="ficha-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="1RM estimado de ${num(h[0].rm)} kg até ${num(h[h.length-1].rm)} kg"><polyline points="${pts.map(q=>q.map(z=>z.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="${cor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(q=>`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="3" fill="${cor}"/>`).join("")}</svg>
+  <div class="ficha-eixo"><span>${esc(fmt(new Date(h[0].data+"T12:00:00")))} · ${num(h[0].rm)} kg</span><span>${esc(fmt(new Date(h[h.length-1].data+"T12:00:00")))} · ${num(h[h.length-1].rm)} kg</span></div>`;
+}
+const quemsFicha=()=>state.eu==="power"||state.eu==="pace"?[state.eu,state.eu==="power"?"pace":"power"]:["power","pace"];
+const corAtleta=w=>w==="power"?"var(--power)":"var(--pace)";
+const rirTxt=r=>r===""||r==null?"":` · RIR ${r==="4"?"4+":r}`;
+function abaHistorico(nome){
+ const blocos=quemsFicha().map(w=>{const h=histEx(nome,w);if(!h.length)return "";
+  return `<section class="ficha-sec"><h4><span class="pt-dot ${w==="power"?"po":"pa"}"></span>${esc(quem(w))}</h4>${graficoRm(h,corAtleta(w))}
+   <ul class="ficha-hist">${h.slice().reverse().slice(0,20).map(x=>`<li><span>${esc(fmt(new Date(x.data+"T12:00:00")))}</span><b>${num(x.kg)} kg × ${x.reps}</b><small>${esc(x.ex)}${rirTxt(x.rir)} · 1RM ~${num(x.rm)} kg</small></li>`).join("")}</ul></section>`}).filter(Boolean);
+ return blocos.length?blocos.join(""):`<p class="ficha-vazio">Ainda sem registros deste exercício. Registre kg, repetições e RIR no modo treino ou depois do treino, e o histórico aparece aqui.</p>`;
+}
+function abaRecordes(nome){
+ const blocos=quemsFicha().map(w=>{const r=recordesEx(histEx(nome,w));if(!r)return "";
+  return `<section class="ficha-sec"><h4><span class="pt-dot ${w==="power"?"po":"pa"}"></span>${esc(quem(w))}</h4>
+   <div class="ficha-recs"><div><small>Maior carga</small><b>${num(r.maior.kg)} kg</b><span>× ${r.maior.reps}</span></div><div><small>1RM estimado</small><b>${num(r.rm.rm)} kg</b><span>${esc(fmt(new Date(r.rm.data+"T12:00:00")))}</span></div><div><small>Registros</small><b>${r.vezes}</b><span>treino${r.vezes>1?"s":""}</span></div></div>
+   <table class="ficha-tab"><thead><tr><th>Repetições</th><th>Melhor carga</th></tr></thead><tbody>${r.porReps.map(x=>`<tr><td>${x.n}+</td><td>${num(x.kg)} kg</td></tr>`).join("")}</tbody></table></section>`}).filter(Boolean);
+ return blocos.length?blocos.join(""):`<p class="ficha-vazio">Os recordes aparecem depois do primeiro registro de carga deste exercício.</p>`;
+}
+/* passo a passo em português: salvo para os dois; traduz e adapta o original uma vez */
+async function carregarPassos(nome){
+ const m=movEx(nome),ch=m.e?m.e[0]:m.k;if(!ch)return null;
+ state.movPassos=state.movPassos||{};if(state.movPassos[ch])return state.movPassos[ch];
+ let orig=[];
+ if(m.e){try{const j=await fetch(`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@${CAT.sha}/exercises/${encodeURIComponent(m.e[0])}.json`).then(r=>r.json());orig=j.instructions||[]}catch(e){}}
+ try{
+  const r=await geminiJson(`Você é treinador de força e HYROX. ${orig.length?`Traduza para o português do Brasil e adapte, em linguagem simples, as instruções do exercício "${m.e[1]}" (nome usado no app: "${nome}"):\n${orig.map((x,i)=>`${i+1}. ${x}`).join("\n")}`:`Escreva as instruções do exercício "${nome}" em português do Brasil, em linguagem simples, como um treinador de HYROX e força explicaria.`}
+Responda APENAS com JSON: {"passos":["3 a 6 passos curtos, na ordem de execução"],"dicas":["2 ou 3 dicas de execução, curtas, do tipo que o treinador fala na hora (ex.: 'peito aberto', 'joelhos para fora')"],"erros":["2 erros comuns, curtos"]}`);
+  if(r&&Array.isArray(r.passos)&&r.passos.length){const o={p:r.passos.slice(0,8).map(String),d:(r.dicas||[]).slice(0,4).map(String),e:(r.erros||[]).slice(0,3).map(String)};
+   state.movPassos[ch]=o;mergeNow(P_MOV,{passos:{[ch]:o}},{}).catch(()=>{});return o}
+ }catch(e){}
+ return orig.length?{p:orig,d:[],e:[],en:true}:null;
+}
+function alternativasEx(nome){
+ const m=movEx(nome);if(!m.e||!CAT)return [];
+ const inf=infoMov(m.e[0]);if(!inf||!inf[0].length)return [];
+ const vistos=new Set([m.e[0]]),out=[];
+ for(const [id,nomePt] of CAT.nomes){if(vistos.has(id)||id==="-")continue;const i2=infoMov(id);
+  if(i2&&i2[0][0]===inf[0][0]){vistos.add(id);out.push({id,nome:nomePt,mesmo:i2[3]===inf[3]})}}
+ return out.sort((a,b)=>b.mesmo-a.mesmo).slice(0,6);
+}
+/* nomes da tabela fixa são sem acento (para comparar); na tela, com acento */
+const ACENTOS={gluteo:"glúteo",bulgaro:"búlgaro",calice:"cálice",elevacao:"elevação",pelvica:"pélvica",soleo:"sóleo",extensao:"extensão",hiperextensao:"hiperextensão",balanco:"balanço",deficit:"déficit",maquina:"máquina",abducao:"abdução",aducao:"adução",pes:"pés",pe:"pé",triceps:"tríceps",frances:"francês",assimetrico:"assimétrico",treno:"trenó",eliptico:"elíptico",ergometro:"ergômetro",avanco:"avanço",nordico:"nórdico",distancia:"distância",flexao:"flexão",bracos:"braços",lombar:"lombar",abdutora:"abdutora",passada:"passada",trapezio:"trapézio",biceps:"bíceps"};
+const capital=s=>{if(!s)return s;s=s.replace(/[a-zç]+/gi,w=>ACENTOS[w.toLowerCase()]||w);return s.charAt(0).toUpperCase()+s.slice(1)};
+function abaComoFazer(nome,how,st){
+ const m=movEx(nome),inf=m.e?infoMov(m.e[0]):null,P=(state.movPassos||{})[m.e?m.e[0]:m.k];
+ const chips=[m.e&&EQUIP[m.e[2]]?EQUIP[m.e[2]]:"",inf&&NIVEL[inf[2]]||"",inf&&MECAN[inf[3]]||""].filter(Boolean);
+ const musc=inf?`<div class="ficha-musc"><div><small>Músculo principal</small>${inf[0].map(x=>`<span class="mchip p">${esc(MUSC[x]||x)}</span>`).join("")}</div>${inf[1].length?`<div><small>Também trabalha</small>${inf[1].map(x=>`<span class="mchip">${esc(MUSC[x]||x)}</span>`).join("")}</div>`:""}</div>`:"";
+ const passos=P?`<section class="ficha-sec"><h4>Passo a passo${P.en?" <small>(original em inglês)</small>":""}</h4><ol class="ficha-passos">${P.p.map(x=>`<li>${esc(x)}</li>`).join("")}</ol></section>
+   ${P.d&&P.d.length?`<section class="ficha-sec"><h4>Dicas do treinador</h4><ul class="ficha-dicas">${P.d.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></section>`:""}
+   ${P.e&&P.e.length?`<section class="ficha-sec"><h4>Erros comuns</h4><ul class="ficha-erros">${P.e.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></section>`:""}`
+  :`<p class="ficha-vazio" id="ficha-passos-st">Carregando o passo a passo…</p>`;
+ const alt=alternativasEx(nome);
+ return `${chips.length?`<div class="ficha-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join("")}</div>`:""}${musc}
+  ${how?`<section class="ficha-sec ficha-hoje"><h4>Neste treino</h4><p>${esc(nm(how))}</p></section>`:""}
+  ${passos}
+  ${alt.length?`<section class="ficha-sec"><h4>Alternativas (mesmo músculo)</h4><div class="ficha-alt">${alt.map(a=>`<button type="button" data-mov="${esc(capital(a.nome))}" data-how="">${esc(capital(a.nome))}</button>`).join("")}</div></section>`:""}`;
+}
 function movHTML(nome,how,st){
- const {e,vid,vfmt}=movEx(nome);
+ const {e,vid,vfmt}=movEx(nome),aba=state.movAba||"como";
  const yt=`https://www.youtube.com/results?search_query=${encodeURIComponent(nome+" execução correta shorts")}`;
  /* o quadro do vídeo segue o formato dele (vertical 9:16 ou horizontal 16:9), sem sobras */
  const video=vid?`<div class="mov-video ${vfmt==="h"?"horiz":"vert"}"><iframe src="https://www.youtube-nocookie.com/embed/${vid}?rel=0&playsinline=1&modestbranding=1" title="Vídeo: ${esc(nome)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe></div>
@@ -1564,27 +1679,39 @@ function movHTML(nome,how,st){
   :e?`<div class="mov-img" aria-label="Demonstração: posição inicial e final"><img src="${fotoMov(e[0],0)}" alt="${esc(nome)}: posição inicial" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="${esc(nome)}: posição final" decoding="async">`:""}</div>
     <p class="mov-fonte">Referência: ${esc(e[1])} · imagens free-exercise-db</p>`
   :vid?"":`<div class="mov-vazio">Ainda não temos imagem deste movimento. Busque um vídeo curto e salve aqui embaixo: ele fica para os dois.</div>`;
- const salvar=`<details class="mov-salvar"${vid?"":" open"}><summary>${vid?"Trocar o vídeo":"Salvar um vídeo para este exercício"}</summary>
+ const salvar=`<details class="mov-salvar"${vid||e?"":" open"}><summary>${vid?"Trocar o vídeo":"Salvar um vídeo para este exercício"}</summary>
    <ol class="mov-passos"><li><a href="${yt}" target="_blank" rel="noopener">Buscar no YouTube</a> e abra um vídeo curto bom.</li><li>Toque em <b>Compartilhar</b> e em <b>Copiar link</b>.</li><li>Volte aqui, cole o link e salve.</li></ol>
    <div class="mov-link"><input type="url" inputmode="url" id="mov-url" placeholder="Cole o link do YouTube" aria-label="Link do vídeo do YouTube"><button class="btn sm" data-mov-video="${esc(nome)}">Salvar</button></div>
    ${vid?`<button class="link" data-mov-video-tirar="${esc(nome)}">Tirar o vídeo</button>`:""}</details>`;
- return `<div class="mov-fundo" data-mov-x></div><div class="mov-box" role="dialog" aria-modal="true" aria-label="Como fazer: ${esc(nome)}">
+ const abas=`<div class="ficha-abas" role="tablist" aria-label="Ficha do exercício">${[["como","Como fazer"],["hist","Histórico"],["rec","Recordes"]].map(([k,l])=>`<button role="tab" data-mov-aba="${k}" aria-selected="${aba===k}">${l}</button>`).join("")}</div>`;
+ const corpo=st?"":aba==="hist"?abaHistorico(nome):aba==="rec"?abaRecordes(nome)
+  :abaComoFazer(nome,how)+salvar+(e?`<div class="mov-acoes"><button class="btn ghost sm" data-mov-errada="${esc(nome)}">Imagem errada</button></div>`:"");
+ return `<div class="mov-fundo" data-mov-x></div><div class="mov-box" role="dialog" aria-modal="true" aria-label="Ficha do exercício: ${esc(nome)}">
   <div class="mov-top"><b>${esc(nome)}</b><button class="mov-x" data-mov-x aria-label="Fechar">✕</button></div>
   ${video}${img}
-  ${how?`<p class="mov-how"><b>Como fazer:</b> ${esc(nm(how))}</p>`:""}
-  ${st?"":salvar}
-  ${e?`<div class="mov-acoes"><button class="btn ghost sm" data-mov-errada="${esc(nome)}">Imagem errada</button></div>`:""}</div>`;
+  ${st?"":abas}
+  <div class="ficha-corpo">${corpo}</div></div>`;
 }
 async function abrirMov(nome,how){
  let el=document.getElementById("mov");if(!el){el=document.createElement("div");el.id="mov";el.className="mov";document.body.appendChild(el)}
  const mostrar=st=>{el.innerHTML=movHTML(nome,how,st);el.dataset.nome=nome;el.dataset.how=how||""};
- el.hidden=false;document.body.classList.add("mov-aberto");mostrar("Carregando…");
+ state.movAba="como";el.hidden=false;document.body.classList.add("mov-aberto");mostrar("Carregando…");
  try{
   await Promise.all([catalogo(),mapaMov()]);
+  if(!state.hist&&!state.histLoading)loadHist();/* histórico das semanas anteriores para as abas Histórico e Recordes */
   if(!movEx(nome).conhecido){mostrar("Procurando a demonstração deste movimento…");await ligarMov([nome,...nomesSemana()]).catch(()=>{})}
  }catch(e){}
- if(el.dataset.nome===nome)mostrar("");
+ if(el.dataset.nome!==nome)return;
+ mostrar("");
  const x=el.querySelector(".mov-x");if(x)x.focus();
+ /* passo a passo em segundo plano: quando chegar, redesenha só se a ficha ainda for a mesma e estiver em "Como fazer" */
+ const m=movEx(nome);if(!(state.movPassos||{})[m.e?m.e[0]:m.k]){
+  const P=await carregarPassos(nome).catch(()=>null);
+  if(el.dataset.nome===nome&&(state.movAba||"como")==="como"&&!(document.activeElement&&document.activeElement.id==="mov-url")){
+   if(P){if(!state.movPassos[m.e?m.e[0]:m.k])state.movPassos[m.e?m.e[0]:m.k]=P;const y=el.querySelector(".mov-box").scrollTop;mostrar("");el.querySelector(".mov-box").scrollTop=y}
+   else{const s=document.getElementById("ficha-passos-st");if(s)s.textContent="Passo a passo indisponível agora. Veja o vídeo ou a explicação do treino."}
+  }
+ }
 }
 function fecharMov(){const el=document.getElementById("mov");if(el){el.hidden=true;el.innerHTML="";el.dataset.nome=""}document.body.classList.remove("mov-aberto")}
 function salvarMovCampo(campo,chave,valor){
@@ -1606,6 +1733,8 @@ document.addEventListener("click",e=>{
   (async()=>{let f=/\/shorts\//i.test(url)?"v":"";
    if(!f){try{const j=await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent("https://www.youtube.com/watch?v="+id)}`).then(r=>r.json());f=+j.height>+j.width?"v":"h"}catch(err){f="h"}}
    salvarMovCampo("video",k,id+":"+f);redesenharMov();aviso("Vídeo salvo ✓ Ele aparece para os dois.")})();return}
+ const ab=t.closest("[data-mov-aba]");
+ if(ab){state.movAba=ab.dataset.movAba;const el=document.getElementById("mov");if(el&&el.dataset.nome){el.innerHTML=movHTML(el.dataset.nome,el.dataset.how,"");const bx=el.querySelector(".ficha-abas");if(bx)bx.scrollIntoView({block:"nearest"})}return}
  const fm=t.closest("[data-mov-fmt]");
  if(fm){const m=movEx(fm.dataset.nome);if(m.vid){salvarMovCampo("video",m.k,m.vid+":"+fm.dataset.movFmt);redesenharMov()}return}
  const vt=t.closest("[data-mov-video-tirar]");
@@ -2079,6 +2208,37 @@ function faseHyrox(){
  const sem=Math.ceil((new Date(state.cfg.prova+"T08:00:00")-new Date())/(7*864e5));
  const f=sem>16?"Base: força e motor aeróbico, técnica das estações":sem>8?"Construção: estações sob fadiga e corrida entre elas":sem>3?"Específica: simulados e ritmo de prova":sem>1?"Polimento: menos volume, mantendo a intensidade":sem>=0?"Semana da prova: descanso ativo e confiança":"Prova concluída";
  return {sem,f};
+}
+/* ===== Biblioteca de exercícios: busca, filtro por músculo e a ficha de cada um (como MuscleWiki, Hevy e JEFIT) ===== */
+function listaExercicios(){
+ if(!CAT)return [];
+ const g=GRUPOS_EX.find(x=>x[0]===(state.exGrupo||"todos"))||GRUPOS_EX[0],busca=normPt(state.exBusca||"").trim();
+ /* exercícios que vocês já fizeram (com nomes da semana e registros) também entram, mesmo fora da tabela */
+ const lista=CAT.nomes.map(([id,k])=>({id,nome:capital(k)}));
+ return lista.filter(x=>{
+  const inf=x.id!=="-"?infoMov(x.id):null;
+  if(g[2]===null){if(!(x.id==="-"||CARDIO_RX.test(x.nome)||/sled|tren|farmer|fazendeiro|carry|yoke|burpee|thruster|slam|swing|corda|wall ball/i.test(x.nome)))return false}
+  else if(g[2].length&&!(inf&&inf[0].some(m=>g[2].includes(m))))return false;
+  if(busca){const alvo=normPt(x.nome+" "+(inf?inf[0].map(m=>MUSC[m]||m).join(" "):"")+" "+(x.id!=="-"&&CAT.porId.get(x.id)?CAT.porId.get(x.id)[1]:""));if(!busca.split(" ").every(p=>alvo.includes(" "+p)))return false}
+  return true;
+ }).sort((a,b)=>a.nome.localeCompare(b.nome,"pt"));
+}
+function itensExHTML(){
+ const l=listaExercicios();
+ if(!l.length)return `<p class="lead">Nenhum exercício encontrado.</p>`;
+ return l.map(x=>{const e=x.id!=="-"?CAT.porId.get(x.id):null,inf=e?infoMov(x.id):null,m=movEx(x.nome);
+  const tem=quemsFicha().map(w=>histEx(x.nome,w).length).reduce((a,b)=>a+b,0);
+  const capa=e?`<img src="${fotoMov(e[0],0)}" alt="" loading="lazy" decoding="async">`:m.vid?`<img src="https://i.ytimg.com/vi/${m.vid}/mqdefault.jpg" alt="" loading="lazy" decoding="async">`:`<span aria-hidden="true">▶</span>`;
+  return `<button type="button" class="ex-item" data-mov="${esc(x.nome)}" data-how=""><span class="ex-capa">${capa}</span><span class="ex-txt"><b>${esc(x.nome)}</b><small>${inf?esc(inf[0].map(z=>MUSC[z]||z).join(", ")):"HYROX e condicionamento"}${e&&EQUIP[e[2]]?" · "+esc(EQUIP[e[2]]):""}</small></span>${tem?`<span class="ex-reg" title="Registros de carga">${tem}</span>`:""}</button>`}).join("");
+}
+function vExercicios(v){
+ if(!CAT||!state.movMap){v.innerHTML=`<h2 class="sec">Exercícios</h2><p class="lead">Carregando…</p>`;Promise.all([catalogo(),mapaMov()]).then(()=>{if(state.tab==="exercicios")render()}).catch(()=>{v.innerHTML=`<h2 class="sec">Exercícios</h2><p class="lead">Não deu para carregar a biblioteca agora. Tente de novo em instantes.</p>`});return}
+ if(!state.hist&&!state.histLoading)loadHist();
+ v.innerHTML=`<h2 class="sec">Exercícios</h2>
+  <p class="lead">Toque num exercício para ver como fazer, músculos, passo a passo, alternativas, histórico e recordes.</p>
+  <input type="search" id="ex-busca" class="ex-busca" placeholder="Buscar: agachamento, glúteos, kettlebell…" value="${esc(state.exBusca||"")}" aria-label="Buscar exercício">
+  <div class="ex-grupos" role="group" aria-label="Filtrar por músculo">${GRUPOS_EX.map(([k,l])=>`<button data-ex-grupo="${k}" aria-pressed="${(state.exGrupo||"todos")===k}">${l}</button>`).join("")}</div>
+  <div class="ex-lista" id="ex-lista">${itensExHTML()}</div>`;
 }
 function vHyrox(v){
  if(!state.hyrox||!state.hyrox.ok){v.innerHTML=`<h2 class="sec">HYROX</h2><p class="lead">Carregando…</p>`;carregarHyrox();return}
@@ -3819,6 +3979,7 @@ document.getElementById("tabs").addEventListener("click",e=>{const b=e.target.cl
 const view=document.getElementById("view");
 view.addEventListener("click",e=>{
  const t=e.target.closest("button,tr[data-go]");if(!t)return;
+ if(t.dataset.exGrupo){state.exGrupo=t.dataset.exGrupo;render();return}
  if(t.dataset.dia!==undefined){state.dia=+t.dataset.dia;state.editing=null;state.redo=null;render();return}
  if(t.dataset.dietDia!==undefined){state.dia=+t.dataset.dietDia;render();return}
  if(t.dataset.quem==="ver-dia"){state.verDia=t.dataset.v;render();return}
@@ -3992,6 +4153,7 @@ view.addEventListener("focusout",()=>{
 });
 /* guarda o rascunho da observação a cada tecla, para não perder o texto se a tela for redesenhada */
 view.addEventListener("input",e=>{
+ if(e.target.id==="ex-busca"){state.exBusca=e.target.value;const l=document.getElementById("ex-lista");if(l)l.innerHTML=itensExHTML();return}
  if(e.target.id==="diet-obs-input")state.dietObsDraft={k:e.target.dataset.k,v:e.target.value};
 });
 view.addEventListener("change",e=>{
