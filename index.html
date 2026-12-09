@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="google" content="notranslate">
-<meta name="theme-color" content="#EEF1F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0D1120" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F3F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0D12" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
@@ -57,8 +57,9 @@
 (function(){
  var mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
  function salvo(){try{return localStorage.getItem("pp-tema")}catch(e){return null}}
- function aplicar(){var t=salvo()||(mq&&mq.matches?"dark":"light");document.documentElement.setAttribute("data-theme",t);
-  var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",t==="dark"?"#0D1120":"#EEF1F7");m[i].removeAttribute("media")}}
+ /* v2: o escuro é o padrão; o claro fica no botão do sol/lua */
+ function aplicar(){var t=salvo()||"dark";document.documentElement.setAttribute("data-theme",t);
+  var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",t==="dark"?"#0B0D12":"#F2F3F6");m[i].removeAttribute("media")}}
  aplicar();
  if(mq&&mq.addEventListener)mq.addEventListener("change",function(){if(!salvo())aplicar()});
  document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("#tema");if(!b)return;
@@ -784,6 +785,29 @@ body.sheet-aberto{overflow:hidden}
  .daydate{font-size:var(--fs-base)}
 }
 @media (prefers-reduced-motion:reduce){.pr-festa div,.pr-festa i{animation:none}}
+/* ===== v2: identidade de app de elite. Grafite escuro é o padrão, o número é o herói, blocos separados por tom e não por contorno.
+   Roxo só para força (power), rosa só para corrida (pace), verde só para "feito". Um raio só para os cartões. ===== */
+:root{--r-lg:20px;--r-md:14px;--bg:#F2F3F6;--ink:#0E1220;--disp:62%}
+:root[data-theme="dark"]{
+ --bg:#0B0D12; --surface:#161A22; --surface-2:#1F2430; --ink:#F3F5F9; --muted:#8A93A7; --line:#262C39; --line-2:#1F2430;
+ --power:#8476FF; --power-soft:#231E4F; --pace:#FF4F8F; --pace-soft:#45162B; --ok:#3DD68C; --on-ink:#0B0D12;
+ --tr-bg:#07080C; --sel:var(--ink); --shadow:none; --tint:color-mix(in srgb,var(--ink) 8%,transparent);
+}
+/* títulos: itálico condensado em caixa alta */
+.dayname,h2.sec{font-style:italic;text-transform:uppercase;font-stretch:var(--disp);letter-spacing:-.005em}
+.daydate{text-transform:uppercase;letter-spacing:.08em;font-size:var(--fs-sm);font-weight:700}
+/* números grandes e alinhados */
+.stats b,.rtile>b,.ring b,.agua-top b,.hero-n{font-stretch:72%;font-weight:850}
+/* botões: mais firmes */
+.btn{font-weight:800;letter-spacing:.02em}
+/* escuro: cartões sem contorno, faixa de dias com o dia escolhido em destaque claro */
+[data-theme="dark"] .card,[data-theme="dark"] .strip button{border-color:transparent}
+[data-theme="dark"] .strip button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);box-shadow:none}
+[data-theme="dark"] .strip button[aria-pressed="true"] .hoje{color:var(--pace)}
+[data-theme="dark"] .strip button[aria-pressed="true"] .tick:not(.on){background:color-mix(in srgb,var(--on-ink) 18%,transparent)}
+[data-theme="dark"] .zc.z1{color:var(--on-ink)}
+[data-theme="dark"] .bar{border-bottom-color:transparent}
+[data-theme="dark"] nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 </style>
 </head>
 <body>
@@ -3143,6 +3167,7 @@ Paces da pace por zona: ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informa
 Evite alta intensidade no mesmo dia em que o outro atleta tem treino forte, quando possível.
 ${who==="pace"?faseBloco(numSemana(state.week)):hyroxIA()}
 ${KPI_SPEC}
+${BASE_TREINO}
 ${desempenhoIA(who)}
 ${evolucaoIA(who)}
 ${memoriaIA(who)}
@@ -3193,6 +3218,37 @@ function variedadeIA(who){
   return lista.length?`EXERCÍCIOS JÁ USADOS pelo "${who}" nas últimas ${ws.length} semanas (entre parênteses, em quantas semanas apareceu; * = está na semana atual): ${lista.join(", ")}.${modos.length?` Formatos de bloco da semana atual, dia a dia: ${modos.join(" | ")}.`:""}`:"";
  }catch(e){return ""}
 }
+/* Base de conhecimento do treinador: princípios consagrados da ciência do treino (periodização, hipertrofia, força,
+   treino concorrente, HYROX e CrossFit), escritos com nossas palavras. Entra em toda geração de semana. Fontes de referência:
+   ACSM Position Stand (2009), NSCA Essentials of Strength Training, Schoenfeld (hipertrofia), Helms/Zourdos (RIR),
+   Seiler (80/20), Wilson et al. 2012 (treino concorrente), Livro de Regras HYROX, CrossFit Training Guide. */
+const BASE_TREINO=`BASE DE CONHECIMENTO (siga estes princípios ao programar; são consenso na ciência do treino):
+MUSCULAÇÃO E FORÇA
+- Ordem da sessão: potência/pliometria → multiarticular pesado → multiarticular acessório → monoarticular → core. Exercício técnico sempre com o atleta descansado.
+- Hipertrofia: 10 a 20 séries semanais por grupo muscular, divididas em 2 ou mais sessões; 6 a 15 reps (até 30 funciona se perto da falha); RIR 1–3; descanso 1'30"–3' nos multiarticulares.
+- Força: 1 a 6 reps a 80–92% de 1RM, RIR 1–3, descanso 2'30"–5'. Não ir à falha nos levantamentos principais; falha só no último set de isolados.
+- Autorregulação por RIR: se o atleta registrou RIR maior que o pedido, suba a carga 2,5–5% (membros superiores) ou 5–10% (inferiores); se RIR menor, mantenha ou reduza. Use as cargas registradas, não chute.
+- Progressão: dupla progressão (primeiro reps no topo da faixa, depois carga) para acessórios; ondulação semanal ou diária (pesado/médio/leve) para os principais.
+- Deload a cada 4 a 6 semanas ou quando o desempenho cair: volume −40 a 50%, intensidade mantida.
+- Equilíbrio de padrões na semana: agachar, dobrar quadril (hinge), empurrar horizontal e vertical, puxar horizontal e vertical, unilateral, carregar (carry), core antiextensão/antirrotação.
+- Excêntrica controlada (2–3 s) e amplitude completa dão mais hipertrofia; variar ângulos e implementos (barra, halter, polia, máquina, kettlebell) é a forma segura de variar.
+TREINO CONCORRENTE (CORRIDA + FORÇA)
+- Força de membros inferiores e corrida intensa: separar por 6 h ou mais, ou fazer em dias diferentes; se no mesmo turno, força antes quando o objetivo do dia é força.
+- Corrida intervalada forte não vem no dia seguinte a agachamento/terra pesado.
+- Distribuição de intensidade 80/20: cerca de 80% do volume aeróbico em Z1–Z2, 20% em Z4–Z5. Aumento de volume semanal de corrida até ~10%.
+- Força pesada e pliometria melhoram a economia de corrida: manter 2 sessões de força por semana mesmo em pico de corrida.
+HYROX
+- Formato: 8 × 1 km de corrida, cada um seguido de uma estação: SkiErg 1000 m, Sled Push 50 m, Sled Pull 50 m, Burpee Broad Jump 80 m, Remo 1000 m, Farmers Carry 200 m, Sandbag Lunges 100 m, Wall Balls 100 reps.
+- O decisivo é correr "comprometido" (compromised running): treinar corridas de 1 km logo após estação, mantendo o pace alvo.
+- Por fase: base (aeróbico + força máxima), específica (estações em volume de prova, simulados parciais), polimento (volume −30 a 40% nos 10 dias finais, intensidade mantida).
+- Força que transfere: agachamento, terra, lunges com carga, empurrar/puxar trenó, pegada (farmers, hang). Wall ball e burpee broad jump pedem resistência de quadríceps e ombro.
+CROSSFIT / CONDICIONAMENTO
+- Varie estímulo e domínio: tempo (curto <7', médio 8–15', longo >20'), modalidade (ginástica, levantamento, monoestrutural) e formato (For Time, AMRAP, EMOM, intervalado, chipper).
+- Use benchmarks clássicos de domínio público para testar a cada 6–8 semanas (ex.: Fran 21-15-9 thruster/pull-up; Grace 30 clean and jerk; Helen 3 rounds 400 m corrida, 21 KB swing, 12 pull-up; Cindy AMRAP 20' 5 pull-up, 10 push-up, 15 air squat; Karen 150 wall balls).
+- Escalonar sempre pelo estímulo pretendido: o atleta deve conseguir manter o ritmo desejado; reduza carga ou reps antes de mudar o movimento.
+- Levantamentos olímpicos e ginástica técnica no começo da sessão, com volume baixo e descanso completo.
+RECUPERAÇÃO
+- Domingo regenerativo; sono curto (<7 h) ou dor muscular alta: reduzir intensidade do dia seguinte. Mobilidade e Z1 são recuperação ativa.`;
 const VARIEDADE_SPEC=`VARIEDADE (obrigatório, os atletas pediram treinos mais diversificados): 1) nos acessórios, fortalecimento, core, pliometria e condicionamento, pelo menos METADE dos exercícios de cada atleta deve ser NOVA, ou seja, fora da lista EXERCÍCIOS JÁ USADOS; nenhum exercício marcado com * pode aparecer em mais de um dia da semana nova, e nenhum exercício que já apareceu em 3 semanas pode voltar agora. 2) Os levantamentos principais podem se manter dentro do bloco de 4 semanas para a carga progredir; no bloco seguinte, troque a variação (ex.: agachamento livre → frontal → búlgaro pesado). 3) Varie o aquecimento e os estímulos (força, potência, resistência muscular, engine, simulação de Hyrox) e os formatos (por séries, superséries, circuito, EMOM, AMRAP, for time, escada, intervalado, chipper), sem repetir no mesmo dia da semana o formato usado na semana atual. 4) Para trocar, use o repertório do perfil e equivalentes seguros do mesmo padrão de movimento (agachar, dobrar o quadril, empurrar, puxar, carregar, unilateral, antirrotação), sempre respeitando o que é proibido para cada atleta. 5) A biblioteca do treinador é referência: pode usar um treino dela, mas não a mesma sessão em semanas seguidas, e troque parte dos acessórios para variar.`;
 /* quanto da semana nova é novidade em relação à semana atual (0 a 100) */
 function pctNovos(nova,who){const a=exerciciosDe(nova,who),b=exerciciosDe(state.week,who);if(!a.size)return null;let n=0;a.forEach(x=>{if(!b.has(x))n++});return Math.round(n/a.size*100)}
@@ -3437,6 +3493,7 @@ ${faseBloco(n)}
 Paces da pace por zona: ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informado"}`).join(", ")}.
 Regras: evite alta intensidade dos dois no mesmo dia quando possível; meta perto de 80% do trabalho aeróbico em Z1–Z2; progrida a carga do power em até 10%.
 ${KPI_SPEC}
+${BASE_TREINO}
 
 Corridas da planilha para a próxima semana:
 ${runs.length?runs.join("\n"):"Nenhuma informada: use corrida = null em todos os dias."}
