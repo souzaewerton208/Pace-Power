@@ -168,12 +168,15 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 li>.mov-btn{display:flex;width:max-content}
 .mov-btn.mov-tr{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;margin-left:0}
 .mov-mini{float:right;position:relative;width:92px;aspect-ratio:4/3;margin:0 0 6px 10px;padding:0;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;cursor:zoom-in}
-.mov-mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.mov-mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .mov-mini img.b{animation:movTroca 1.8s steps(1) infinite}
 .mov-mini.mov-tr{width:104px;border-color:rgba(255,255,255,.3)}
 .mov-mini .play{position:absolute;right:4px;bottom:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;font-size:11px;display:grid;place-items:center}
-.mov-mini img.capa{object-fit:cover}
-.mov-video{position:relative;aspect-ratio:9/16;max-height:62vh;margin:0 auto 10px;background:#000;border-radius:12px;overflow:hidden}.mov-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.mov-mini img.capa{object-fit:cover}.mov-mini img.capa.vert{transform:scale(3.2)}
+.mov-video{position:relative;margin:0 auto 8px;background:#000;border-radius:12px;overflow:hidden}.mov-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.mov-video.horiz{aspect-ratio:16/9;width:100%}
+.mov-video.vert{aspect-ratio:9/16;width:min(100%,calc(64vh * 9 / 16))}
+.mov-fmt{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;font-size:var(--fs-xs);color:var(--muted)}.mov-fmt button{min-height:32px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}.mov-fmt button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
 .mov-salvar{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:var(--fs-sm)}.mov-salvar summary{font-weight:700;cursor:pointer;min-height:28px}
 .mov-passos{margin:8px 0;padding-left:20px;display:grid;gap:4px}
 .mov-link{display:flex;gap:6px}.mov-link input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:16px}
@@ -186,11 +189,11 @@ li:has(>.mov-mini)::after{content:"";display:block;clear:both}
 @media(min-width:700px){.mov{align-items:center}.mov-box{border-radius:18px}}
 .mov-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;font-size:var(--fs-lg)}
 .mov-x{width:var(--hit);height:var(--hit);border:0;border-radius:50%;background:var(--surface-2);color:var(--ink);font-size:1.1rem;cursor:pointer;flex:none}
-.mov-img{position:relative;aspect-ratio:4/3;background:#fff;border-radius:12px;overflow:hidden}
-.mov-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.mov-img{position:relative;background:#fff;border-radius:12px;overflow:hidden}
+.mov-img img{display:block;width:100%;height:auto}.mov-img img.b{position:absolute;inset:0;height:100%;object-fit:cover}
 .mov-img img.b{animation:movTroca 1.8s steps(1) infinite}
 @keyframes movTroca{0%{opacity:0}50%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.mov-img{display:grid;grid-template-columns:1fr 1fr;gap:4px;aspect-ratio:auto}.mov-img img{position:static;height:auto}.mov-img img.b{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.mov-img{display:grid;grid-template-columns:1fr 1fr;gap:4px}.mov-img img,.mov-img img.b{position:static;height:auto}.mov-img img.b{animation:none;opacity:1}}
 .mov-vazio{padding:26px 14px;text-align:center;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:var(--fs-sm)}
 .mov-fonte{margin:6px 0 0;font-size:var(--fs-xs);color:var(--muted)}
 .mov-how{margin:12px 0 0;font-size:var(--fs-sm);line-height:1.45}
@@ -1520,7 +1523,9 @@ function movEx(t){
  const corr=F[k]!=null&&F[k]!==""?F[k]:F[sl]!=null&&F[sl]!==""?F[sl]:null;
  const id=corr!=null?corr:fx?fx.id:M[sl];
  const e=id&&id!=="-"&&CAT?CAT.porId.get(id)||null:null;
- return {n,e,k,vid:V[k]||V[sl]||"",conhecido:!!fx||corr!=null||sl in M};
+ /* vídeo salvo como "ID:v" (vertical) ou "ID:h" (horizontal); salvos antes, sem formato, contam como vertical */
+ const [vid,vfmt]=String(V[k]||V[sl]||"").split(":");
+ return {n,e,k,vid:vid||"",vfmt:vfmt==="h"?"h":"v",conhecido:!!fx||corr!=null||sl in M};
 }
 /* nomes de exercício da semana atual */
 /* só nomes que parecem exercício: tira trechos de aquecimento, alongamento e orientações ("5' de mobilidade", "Ritmo Z3", "Volta") */
@@ -1550,9 +1555,11 @@ ${lista}`);
 /* id do vídeo a partir do link do YouTube (watch, youtu.be, shorts, embed) */
 const idYoutube=u=>{const s=String(u||"").trim(),m=s.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:""};
 function movHTML(nome,how,st){
- const {e,vid}=movEx(nome);
+ const {e,vid,vfmt}=movEx(nome);
  const yt=`https://www.youtube.com/results?search_query=${encodeURIComponent(nome+" execução correta shorts")}`;
- const video=vid?`<div class="mov-video"><iframe src="https://www.youtube-nocookie.com/embed/${vid}?rel=0&playsinline=1&modestbranding=1" title="Vídeo: ${esc(nome)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`:"";
+ /* o quadro do vídeo segue o formato dele (vertical 9:16 ou horizontal 16:9), sem sobras */
+ const video=vid?`<div class="mov-video ${vfmt==="h"?"horiz":"vert"}"><iframe src="https://www.youtube-nocookie.com/embed/${vid}?rel=0&playsinline=1&modestbranding=1" title="Vídeo: ${esc(nome)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe></div>
+  <div class="mov-fmt" role="group" aria-label="Formato do vídeo"><span>Formato:</span><button data-mov-fmt="h" data-nome="${esc(nome)}" aria-pressed="${vfmt==="h"}">Horizontal</button><button data-mov-fmt="v" data-nome="${esc(nome)}" aria-pressed="${vfmt!=="h"}">Vertical</button></div>`:"";
  const img=st?`<div class="mov-vazio">${esc(st)}</div>`
   :e?`<div class="mov-img" aria-label="Demonstração: posição inicial e final"><img src="${fotoMov(e[0],0)}" alt="${esc(nome)}: posição inicial" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="${esc(nome)}: posição final" decoding="async">`:""}</div>
     <p class="mov-fonte">Referência: ${esc(e[1])} · imagens free-exercise-db</p>`
@@ -1594,7 +1601,13 @@ document.addEventListener("click",e=>{
  const v=t.closest("[data-mov-video]");
  if(v){const inp=document.getElementById("mov-url"),id=idYoutube(inp&&inp.value);
   if(!id){aviso("Não reconheci o link. No YouTube, toque em Compartilhar > Copiar link e cole aqui.");return}
-  salvarMovCampo("video",movEx(v.dataset.movVideo).k,id);redesenharMov();aviso("Vídeo salvo ✓ Ele aparece para os dois.");return}
+  const url=inp.value,k=movEx(v.dataset.movVideo).k;
+  /* formato: link de Shorts é vertical; nos outros, pergunta as dimensões ao YouTube (sem resposta: horizontal) */
+  (async()=>{let f=/\/shorts\//i.test(url)?"v":"";
+   if(!f){try{const j=await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent("https://www.youtube.com/watch?v="+id)}`).then(r=>r.json());f=+j.height>+j.width?"v":"h"}catch(err){f="h"}}
+   salvarMovCampo("video",k,id+":"+f);redesenharMov();aviso("Vídeo salvo ✓ Ele aparece para os dois.")})();return}
+ const fm=t.closest("[data-mov-fmt]");
+ if(fm){const m=movEx(fm.dataset.nome);if(m.vid){salvarMovCampo("video",m.k,m.vid+":"+fm.dataset.movFmt);redesenharMov()}return}
  const vt=t.closest("[data-mov-video-tirar]");
  if(vt){salvarMovCampo("video",movEx(vt.dataset.movVideoTirar).k,"");redesenharMov();return}
 },true);
@@ -1613,9 +1626,9 @@ function prepararMov(){
 }
 /* miniatura: imagem (posição inicial e final alternando) ou capa do vídeo salvo; toque para ampliar */
 function movMini(t,how,cls){
- const {n,e,vid}=movEx(t);if(!e&&!vid)return "";
+ const {n,e,vid,vfmt}=movEx(t);if(!e&&!vid)return "";
  const dt=`type="button" class="mov-mini${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver a demonstração de ${esc(n)}"`;
- if(!e)return `<button ${dt}><img class="capa" src="https://i.ytimg.com/vi/${vid}/mqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="play" aria-hidden="true">▶</span></button>`;
+ if(!e)return `<button ${dt}><img class="capa${vfmt==="v"?" vert":""}" src="https://i.ytimg.com/vi/${vid}/mqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="play" aria-hidden="true">▶</span></button>`;
  return `<button ${dt}><img src="${fotoMov(e[0],0)}" alt="" loading="lazy" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="" loading="lazy" decoding="async">`:""}${vid?`<span class="play" aria-hidden="true">▶</span>`:""}</button>`;
 }
 /* sem imagem nem vídeo: botão para a explicação e para salvar um vídeo */
