@@ -155,6 +155,15 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 .form-carga .rpe-t{width:100%}
 .form-carga select{flex:1 1 140px;min-width:0;border:1px solid var(--line);background:var(--surface-2);border-radius:var(--r-sm);padding:6px 8px;font-size:var(--fs-sm)}
 .form-carga input{width:72px;border:1px solid var(--line);background:var(--surface-2);border-radius:var(--r-sm);padding:6px 8px;font-size:var(--fs-sm)}
+.cg-row{display:grid;grid-template-columns:minmax(0,1fr) 64px 58px 66px;gap:6px;align-items:center;width:100%;padding:6px 0;border-top:1px solid var(--line-2)}
+.cg-row:first-of-type{border-top:0}
+.cg-n{font-size:var(--fs-sm);line-height:1.25;min-width:0;overflow-wrap:anywhere}.cg-n small{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.form-carga .cg-row input,.form-carga .cg-row select{width:100%;min-height:40px;padding:6px;flex:none}
+.cg-resumo{display:block}.cg-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.cg-resumo ul{margin:6px 0 0;padding-left:18px;display:grid;gap:3px}
+.tr-itens .cg-row{grid-template-columns:64px 58px 70px;border-top:0;padding:6px 0 0}.tr-itens .cg-row .cg-n{display:none}
+.tr-itens .cg-row input,.tr-itens .cg-row select{width:100%;min-height:42px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:6px;font:inherit;font-size:var(--fs-sm)}
+.tr-itens .cg-row select option{color:#000}
+.tr-itens .cg-row input::placeholder{color:rgba(255,255,255,.7)}
 .pront{--c:var(--muted);border:1px solid var(--line);border-left:4px solid var(--c);background:var(--surface);border-radius:var(--r-md);margin:0 0 10px;padding:0}
 .pront.ok{--c:var(--ok)} .pront.mid{--c:var(--warn)} .pront.low{--c:var(--bad)}
 .pront summary{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 12px;cursor:pointer;font-size:var(--fs-md);font-weight:700;list-style:none}
@@ -1563,7 +1572,11 @@ function prontHTML(who,d){
 }
 function setPront(k,q,v){state.log.prontidao=state.log.prontidao||{};const p=state.log.prontidao[k]=state.log.prontidao[k]||{};p[q]=v;saveLog({prontidao:{[k]:{[q]:v}}});render()}
 /* cargas: exercício principal do dia, com carga e repetições; 1RM estimado pela fórmula de Epley */
-const nomeEx=t=>String(t||"").replace(/\(.*?\)/g,"").split(/\s\d|\s[×x]\s?\d|:/)[0].trim().replace(/\s+/g," ");
+/* nome do exercício sem a dose: "4 × 6 Agachamento frontal (pausa)" → "Agachamento frontal"; "Supino 4x8" → "Supino" */
+const nomeEx=t=>{const o=String(t||"").replace(/\(.*?\)/g," ").replace(/\s+/g," ").trim();
+ let s=o.replace(/^(?:\d+(?:[.,]\d+)?\s*(?:[×x]\s*\d+(?:[.,]\d+)?\s*)?(?:(?:reps?|repetições|rounds?|voltas?|séries|min|seg|s|m|km|kg|cal)(?![a-zà-ú])\.?\s*)?(?:de\s+)?(?:(?:por|cada)\s+(?:perna|lado|braço|braco)\s*)?)+/i,"");
+ s=s.split(/\s\d|\s[×x]\s?\d|:/)[0].trim().replace(/^[-–:·,\s]+|[-–:·,\s]+$/g,"");
+ return s?s.charAt(0).toUpperCase()+s.slice(1):o};
 const e1rm=(kg,reps)=>kg&&reps?Math.round(kg*(1+Math.min(reps,12)/30)*2)/2:0;
 function exForca(s){
  const out=[];for(const b of (s&&s.blocos)||[])for(const i of b.itens||[]){const t=typeof i==="string"?i:i&&i.t;
@@ -1580,30 +1593,66 @@ function semanasConhecidas(){
 }
 function semanaDe(id){return semanasConhecidas().get(id)||null}
 function historicoCargas(who){
- const out=[];for(const [id,w] of semanasConhecidas())Object.entries((w.log&&w.log.cargas)||{}).forEach(([k,c])=>{const [d,wh]=k.split(":");if(wh===who&&c&&c.ex&&+c.kg)out.push({id,d:+d,data:addDias(id,+d),ex:c.ex,kg:+c.kg,reps:+c.reps||1,rm:e1rm(+c.kg,+c.reps||1)})});
+ /* principal (log.cargas) e todos os exercícios (log.cargasEx), sem repetir o mesmo exercício no mesmo dia */
+ const out=[],visto=new Set();
+ const add=(id,k,c)=>{const [d,wh]=k.split(":");if(wh!==who||!c||!c.ex||!(+c.kg>0))return;const ch=id+k+String(c.ex).toLowerCase();if(visto.has(ch))return;visto.add(ch);
+  out.push({id,d:+d,data:addDias(id,+d),ex:c.ex,kg:+c.kg,reps:+c.reps||1,rir:c.rir==null?"":c.rir,rm:e1rm(+c.kg,+c.reps||1)})};
+ for(const [id,w] of semanasConhecidas()){const lg=w.log||{};
+  Object.entries(lg.cargasEx||{}).forEach(([k,m])=>Object.values(m||{}).forEach(c=>add(id,k,c)));
+  Object.entries(lg.cargas||{}).forEach(([k,c])=>add(id,k,c))}
  return out.sort((a,b)=>a.data.localeCompare(b.data));
 }
-function cargaHTML(who,d,s){
- const pi=principalDe(s),pn=pi?nomeEx(txtI(pi)):"";
- const exs=[...new Set([pn,...exForca(s)].filter(Boolean))];if(!exs.length)return "";
- const k=`${d}:${who}`,c=(state.log.cargas||{})[k];
- if(c&&!state.hist&&!state.histLoading)setTimeout(loadHist,0);/* histórico das semanas anteriores para comparar com o recorde */
- const ed=state.cargaEdit===k||!c;
- if(!ed){const rm=e1rm(+c.kg,+c.reps),ant=historicoCargas(who).filter(x=>x.ex.toLowerCase()===c.ex.toLowerCase()&&x.data<addDias(state.week.id,d));const melhor=ant.length?Math.max(...ant.map(x=>x.rm)):0;
-  return `<div class="carga"><span>Principal: <b>${esc(c.ex)}</b> · ${num(c.kg)} kg × ${+c.reps} · 1RM estimado <b>${num(rm)} kg</b>${melhor?` <span class="dl ${rm>melhor?"up":rm<melhor?"down":""}">${rm>melhor?"▲ recorde":rm<melhor?"▼":"="} (antes ${num(melhor)} kg)</span>`:""}</span><button class="link" data-act="carga-edit" data-k="${k}">alterar</button></div>`}
- return `<div class="carga form-carga" data-k="${k}"><span class="rpe-t">${pn?`Carga do principal de hoje: <b>${esc(pn)}</b> (série mais pesada)`:"Carga do exercício principal"}</span>
-  <select data-cg="ex" aria-label="Exercício">${exs.map(x=>`<option ${c&&c.ex===x?"selected":""}>${esc(x)}</option>`).join("")}</select>
-  <input type="text" inputmode="decimal" data-cg="kg" placeholder="kg" value="${esc(c?String(c.kg).replace(".",","):"")}" aria-label="Carga em kg">
-  <input type="number" inputmode="numeric" data-cg="reps" placeholder="reps" min="1" max="30" value="${esc(c?c.reps:"")}" aria-label="Repetições na série mais pesada">
-  <button class="btn sm" data-act="carga-salvar">Salvar</button></div>`;
+/* ===== Cargas: kg, repetições e RIR (repetições que sobraram) de cada exercício de força =====
+   Fica em log.cargasEx["<dia>:<quem>"][<exercício>] = {ex,kg,reps,rir}; o principal também vai para log.cargas (1RM, recordes, IA).
+   Registra no modo treino (salva na hora) ou depois, no bloco "depois do treino". */
+const slugEx=n=>String(n||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"ex";
+const RIR_OP=[["0","0 (falha)"],["1","1"],["2","2"],["3","3"],["4","4+"]];
+/* exercícios que pedem carga: força por séries ou item com carga externa (fora do aquecimento) */
+const CARDIO_RX=/skierg|ski erg|\bremo\b|remoerg|\brow\b|bike|bicicleta|esteira|corrida|\brun\b|trote|assault|ergômetro|ergometro|pular corda|double under|polichinelo/i;
+const pedeCarga=(i,b)=>!aqBloco(b)&&!CARDIO_RX.test(txtI(i))&&(ehForca(i,b)||(i&&typeof i==="object"&&+i.reps>0&&i.carga&&!/peso do corpo|corporal|sem carga/i.test(i.carga)));
+function exCarga(s){
+ const pi=principalDe(s),pn=pi?nomeEx(txtI(pi)):"",out=[];
+ for(const b of (s&&s.blocos)||[])for(const i of b.itens||[])if(pedeCarga(i,b))out.push(nomeEx(txtI(i)));
+ return [...new Set([pn,...out].filter(Boolean))].map(ex=>({ex,principal:!!pn&&ex===pn}));
 }
-function salvarCarga(box){
- const k=box.dataset.k,ex=box.querySelector('[data-cg="ex"]').value,kg=parseFloat(String(box.querySelector('[data-cg="kg"]').value).replace(",",".")),reps=parseInt(box.querySelector('[data-cg="reps"]').value);
- if(!(kg>0)||!(reps>0)){box.querySelector(".rpe-t").textContent="Preencha a carga (kg) e as repetições da série mais pesada.";return}
- /* recorde: 1RM estimado acima do melhor anterior desse exercício */
- const [d,who]=k.split(":"),ant=ultimaVez(who,ex,addDias(state.week.id,+d)),rm=e1rm(kg,reps);
- state.log.cargas=state.log.cargas||{};const c={ex,kg,reps};state.log.cargas[k]=c;state.cargaEdit=null;saveLog({cargas:{[k]:c}});render();
- if(ant&&rm>ant.melhor)festa(`🏆 Novo recorde no ${ex}! 1RM estimado ${num(rm)} kg (antes ${num(ant.melhor)} kg)`);
+const cargaEx=(k,ex)=>((state.log.cargasEx||{})[k]||{})[slugEx(ex)]||null;
+function setCargaEx(k,ex,f,v,principal){
+ state.cargaEdit=k;
+ state.log.cargasEx=state.log.cargasEx||{};const m=state.log.cargasEx[k]=state.log.cargasEx[k]||{},sl=slugEx(ex);
+ const c=m[sl]=Object.assign({ex,kg:0,reps:0,rir:""},m[sl]||{});
+ if(f==="kg")c.kg=parseFloat(String(v).replace(",","."))||0;else if(f==="reps")c.reps=parseInt(v)||0;else c.rir=v;
+ saveLog({cargasEx:{[k]:{[sl]:c}}});
+ if(principal&&c.kg>0&&c.reps>0){
+  const [d,who]=k.split(":"),ant=ultimaVez(who,ex,addDias(state.week.id,+d)),rm=e1rm(c.kg,c.reps),pc={ex,kg:c.kg,reps:c.reps,rir:c.rir};
+  state.log.cargas=state.log.cargas||{};state.log.cargas[k]=pc;saveLog({cargas:{[k]:pc}});
+  state.prAvisado=state.prAvisado||{};
+  if(ant&&rm>ant.melhor&&!state.prAvisado[k+sl+rm]){state.prAvisado[k+sl+rm]=1;festa(`🏆 Novo recorde no ${ex}! 1RM estimado ${num(rm)} kg (antes ${num(ant.melhor)} kg)`)}
+ }
+}
+function cgRowHTML(who,d,x){
+ const k=`${d}:${who}`,c=cargaEx(k,x.ex)||{},u=ultimaVez(who,x.ex,addDias(state.week.id,d));
+ const dt=`data-cgx="${k}" data-ex="${esc(x.ex)}" data-cgp="${x.principal?1:""}"`;
+ return `<div class="cg-row"><span class="cg-n">${x.principal?`<b title="Exercício principal">★ ${esc(x.ex)}</b>`:esc(x.ex)}${u?`<small>última: ${num(u.u.kg)} kg × ${u.u.reps}${u.u.rir!==""&&u.u.rir!=null?` · RIR ${esc(u.u.rir)}`:""}</small>`:""}</span>
+  <input type="text" inputmode="decimal" ${dt} data-f="kg" placeholder="kg" value="${c.kg?esc(String(c.kg).replace(".",",")):""}" aria-label="Carga em kg de ${esc(x.ex)}">
+  <input type="number" inputmode="numeric" min="1" max="50" ${dt} data-f="reps" placeholder="reps" value="${c.reps||""}" aria-label="Repetições de ${esc(x.ex)}">
+  <select ${dt} data-f="rir" aria-label="Repetições que sobraram (RIR) em ${esc(x.ex)}"><option value="">RIR</option>${RIR_OP.map(([v,l])=>`<option value="${v}" ${String(c.rir)===v?"selected":""}>${l}</option>`).join("")}</select></div>`;
+}
+function cargaHTML(who,d,s){
+ const exs=exCarga(s);if(!exs.length)return "";
+ const k=`${d}:${who}`,feitos=exs.filter(x=>{const c=cargaEx(k,x.ex);return c&&c.kg>0&&c.reps>0});
+ /* registros antigos (antes do registro por exercício) continuam aparecendo */
+ const velho=(state.log.cargas||{})[k];if(velho&&velho.ex&&!cargaEx(k,velho.ex)){state.log.cargasEx=state.log.cargasEx||{};(state.log.cargasEx[k]=state.log.cargasEx[k]||{})[slugEx(velho.ex)]={ex:velho.ex,kg:+velho.kg,reps:+velho.reps,rir:velho.rir||""};feitos.push({ex:velho.ex,principal:true})}
+ if(feitos.length&&!state.hist&&!state.histLoading)setTimeout(loadHist,0);/* histórico das semanas anteriores para comparar com o recorde */
+ if(state.cargaEdit!==k&&feitos.length){
+  const lin=exs.concat(feitos.filter(f=>!exs.some(x=>x.ex===f.ex))).map(x=>{const c=cargaEx(k,x.ex);if(!c||!(c.kg>0&&c.reps>0))return "";
+   let rec="";if(x.principal){const rm=e1rm(c.kg,c.reps),ant=historicoCargas(who).filter(h=>h.ex.toLowerCase()===x.ex.toLowerCase()&&h.data<addDias(state.week.id,d)),melhor=ant.length?Math.max(...ant.map(h=>h.rm)):0;
+    rec=` · 1RM ~<b>${num(rm)} kg</b>${melhor?` <span class="dl ${rm>melhor?"up":rm<melhor?"down":""}">${rm>melhor?"▲ recorde":rm<melhor?"▼":"="} (antes ${num(melhor)})</span>`:""}`}
+   return `<li>${x.principal?"★ ":""}${esc(x.ex)}: <b>${num(c.kg)} kg × ${c.reps}</b>${c.rir!==""&&c.rir!=null?` · RIR ${esc(c.rir==="4"?"4+":c.rir)}`:""}${rec}</li>`}).join("");
+  return `<div class="carga cg-resumo"><div class="cg-top"><span class="rpe-t">Cargas registradas (${feitos.length} de ${exs.length})</span><button class="link" data-act="carga-edit" data-k="${k}">alterar</button></div><ul>${lin}</ul></div>`;
+ }
+ return `<div class="carga form-carga"><span class="rpe-t">Cargas do treino: série mais pesada de cada exercício. <b>RIR</b> = quantas repetições ainda sobravam no fim da série. Salva sozinho.</span>
+  ${exs.map(x=>cgRowHTML(who,d,x)).join("")}
+  <button class="btn sm" data-act="carga-ok" data-k="${k}">Pronto</button></div>`;
 }
 /* bloco "depois do treino": esforço percebido e carga do principal, aparece quando o treino é marcado como feito */
 function posTreinoHTML(who,d,s,slot){
@@ -1928,7 +1977,7 @@ function renderTreino(){
   <div class="tr-corpo">
    <p class="tr-bl">${esc(nm(b.nome||"Treino"))}</p>
    ${v>1?`<div class="tr-round"><button data-tr="r-" aria-label="Round anterior">−</button><span>Round <b>${x.round}</b> de ${v}</span><button data-tr="r+" aria-label="Próximo round">+</button></div>`:""}
-   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${esc(nm(txtI(i)))}</li>`}).join("")}</ol>
+   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${esc(nm(txtI(i)))}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}</li>`}).join("")}</ol>
    ${comoBloco(b)?`<p class="tr-como">${comoBloco(b)}</p>`:""}
   </div>
   <div class="tr-relogio"><div id="tr-clock" class="tr-clock${c?" conta":""}">${relogioTxt()}</div><p id="tr-modo" class="tr-modo">${modoTxt()}</p>
@@ -1953,6 +2002,7 @@ function tickTreino(){
  const a=document.getElementById("tr-clock");if(a)a.textContent=relogioTxt();
  const m=document.getElementById("tr-modo");if(m)m.textContent=modoTxt();
 }
+document.getElementById("treino").addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.cgx)setCargaEx(t.dataset.cgx,t.dataset.ex,t.dataset.f,t.value,!!t.dataset.cgp)});
 document.getElementById("treino").addEventListener("click",e=>{
  const t=e.target.closest("[data-tr]"),x=T.s;if(!t||!x)return;
  const a=t.dataset.tr,b=(x.s.blocos||[])[x.bi]||{},v=+b.voltas||0,n=+t.dataset.n||0;
@@ -3628,7 +3678,7 @@ view.addEventListener("click",e=>{
   l.splice(i,1);mergeNow(pRes(),{[w]:{[d]:l}},state.res).then(ok=>say("upl-res",ok?"Resultado removido ✓":"Removido só neste aparelho: sem conexão com a nuvem."));
   state.rh.loaded=false;render();return;
  }
- if(t.dataset.act==="carga-salvar"){salvarCarga(t.closest(".form-carga"));return}
+ if(t.dataset.act==="carga-ok"){state.cargaEdit=null;render();return}
  if(t.dataset.act==="carga-edit"){state.cargaEdit=t.dataset.k;render();return}
  if(t.dataset.resNav!==undefined){const id=resIds()[+t.dataset.resNav];if(id){state.rh.sel=id;render();loadSemRH(id)}return}
  if(t.dataset.resWho!==undefined){state.rh.who=t.dataset.resWho;render();return}
@@ -3768,7 +3818,7 @@ view.addEventListener("change",e=>{
  if(e.target.dataset.resData!==undefined){const a=state.resDraft&&state.resDraft.list[+e.target.dataset.resData];if(a&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){a.data=e.target.value;render()}return}
  if(e.target.id==="res-week"){state.rh.sel=e.target.value;render();loadSemRH(e.target.value);return}
  if(e.target.dataset.prfc){const k=e.target.dataset.prfc,fc=parseInt(e.target.value)||0;state.log.prontidao=state.log.prontidao||{};(state.log.prontidao[k]=state.log.prontidao[k]||{}).fc=fc;saveLog({prontidao:{[k]:{fc}}});return}
- if(e.target.dataset.cg)return;
+ if(e.target.dataset.cgx){setCargaEx(e.target.dataset.cgx,e.target.dataset.ex,e.target.dataset.f,e.target.value,!!e.target.dataset.cgp);return}
  if(e.target.dataset.hx==="meta"){const v=e.target.value.trim();if(secOf(v)>=1800){salvarHyrox({meta:v});render()}else say("upl-hx","Meta no formato h:mm:ss (ex.: 1:20:00).");return}
  /* motivo de não ter treinado: salva ao sair do campo */
  if(e.target.dataset.motivo){const k=e.target.dataset.motivo,v=e.target.value.trim().slice(0,140);state.log.motivo=state.log.motivo||{};state.log.motivo[k]=v;saveLog({motivo:{[k]:v}});return}
@@ -3802,7 +3852,7 @@ document.getElementById("fileIn").addEventListener("change",async e=>{const f=e.
 
 /* Inicialização e Observadores em Tempo Real */
 function applyCfg(c){if(!c)return;if(Array.isArray(c.paces))state.cfg.paces=c.paces;if(c.nomes)state.cfg.nomes={...state.cfg.nomes,...c.nomes};if(c.pesos)state.cfg.pesos={...state.cfg.pesos,...c.pesos};if(typeof c.prova==="string")state.cfg.prova=c.prova;}
-function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},cargas:l.cargas||{},motivo:l.motivo||{},resumo:l.resumo||{},sono:l.sono||{}}}
+function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},cargas:l.cargas||{},cargasEx:l.cargasEx||{},motivo:l.motivo||{},resumo:l.resumo||{},sono:l.sono||{}}}
 
 let unsubWeek=[];
 /* a aba Resultados guarda a semana atual: mantém ela apontando para os dados vivos */
