@@ -166,7 +166,13 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 .tr-itens .cg-row input::placeholder{color:rgba(255,255,255,.7)}
 .mov-btn{display:inline-flex;align-items:center;gap:4px;margin:4px 0 0;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-xs);font-weight:700;cursor:pointer}
 li>.mov-btn{display:flex;width:max-content}
-.mov-btn.tr{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;margin-left:0}
+.mov-btn.mov-tr{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;margin-left:0}
+.mov-mini{float:right;position:relative;width:92px;aspect-ratio:4/3;margin:0 0 6px 10px;padding:0;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;cursor:zoom-in}
+.mov-mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.mov-mini img.b{animation:movTroca 1.8s steps(1) infinite}
+.mov-mini.mov-tr{width:104px;border-color:rgba(255,255,255,.3)}
+li:has(>.mov-mini)::after{content:"";display:block;clear:both}
+@media (prefers-reduced-motion:reduce){.mov-mini img.b{animation:none;opacity:0}}
 .mov{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
 .mov[hidden]{display:none}
 .mov-fundo{position:absolute;inset:0;background:rgba(0,0,0,.55)}
@@ -1505,6 +1511,7 @@ Exercícios:
 ${falta.join("\n")}
 Catálogo (id|nome em inglês (implemento)):
 ${lista}`);
+ if(!r||typeof r!=="object"||!Object.keys(r).length)throw new Error("a IA não devolveu o mapa");
  const novos={};
  falta.forEach(n=>{const id=r&&typeof r==="object"?r[n]:null;novos[slugEx(n)]=id&&cat.porId.has(id)?id:"-"});
  Object.assign(mapa,novos);
@@ -1544,6 +1551,24 @@ document.addEventListener("click",e=>{
 },true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("mov-aberto"))fecharMov()});
 const movBtn=(t,how,cls)=>{const n=nomeEx(t);return n&&n.length>2?`<button type="button" class="mov-btn${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver como fazer ${esc(n)}">▶ Como fazer</button>`:""};
+/* demonstração já no treino: liga os exercícios da semana em segundo plano (1 chamada) e mostra a miniatura animada */
+function prepararMov(){
+ const id=state.week&&state.week.id;if(!id||state.movPrepId===id||state.movBusy||Date.now()-(state.movFalhou||0)<120000)return;
+ state.movBusy=true;
+ (async()=>{
+  await Promise.all([catalogo(),mapaMov()]);
+  for(let n=0;n<3;n++){const falta=nomesSemana().filter(x=>!(slugEx(x) in state.movMap));if(!falta.length)break;await ligarMov(falta)}
+  state.movPrepId=id;
+ })().catch(()=>{state.movFalhou=Date.now()}).finally(()=>{state.movBusy=false;if(state.tab==="dia")renderRemoto();const a=document.activeElement,tr=document.getElementById("treino");if(T.s&&!(a&&tr&&tr.contains(a)&&/^(INPUT|SELECT)$/.test(a.tagName)))renderTreino()});
+}
+function movEx(t){const n=nomeEx(t),id=n&&state.movMap&&state.movMap[slugEx(n)],e=id&&id!=="-"&&CAT?CAT.porId.get(id):null;return {n,e}}
+/* miniatura (posição inicial e final alternando); toque para ampliar */
+function movMini(t,how,cls){
+ const {n,e}=movEx(t);if(!e)return "";
+ return `<button type="button" class="mov-mini${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ampliar a demonstração de ${esc(n)}"><img src="${fotoMov(e[0],0)}" alt="" loading="lazy" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="" loading="lazy" decoding="async">`:""}</button>`;
+}
+/* sem imagem: botão para a explicação e o vídeo curto */
+const movBtnSem=(t,how,cls)=>movEx(t).e?"":movBtn(t,how,cls);
 function doseTxt(i,b){
  if(!i||typeof i!=="object")return "";
  const se=+i.series||0,re=+i.reps||0,sg=+i.seg||0,lado=+i.lados>1?" por lado":"";
@@ -1558,7 +1583,7 @@ function item(i,pace,ctx){
  const de=+o.desc&&!(ctx&&ctx.b&&+ctx.b.voltas>1)?`descanso ${segTxt(+o.desc)}`:"";
  const meta=[cg?`<span class="cg">Carga: ${esc(nm(cg))}</span>`:"",de?`<span>${de}</span>`:""].filter(Boolean).join("");
  const dose=doseTxt(i,ctx&&ctx.b);
- return `<li${pr?` class="princ"`:""}>${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Exercício de referência do dia: registre kg, repetições e RIR no modo treino ou depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}${movBtn(t,d)}</li>`;
+ prepararMov();return `<li${pr?` class="princ"`:""}>${movMini(t,d)}${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Exercício de referência do dia: registre kg, repetições e RIR no modo treino ou depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}${movBtnSem(t,d)}</li>`;
 }
 const descP=s=>s.desc?`<p class="desc">${esc(nm(s.desc))}</p>`:"";
 function blocos(s,pace,who,d){
@@ -2069,7 +2094,7 @@ function renderTreino(){
   <div class="tr-corpo">
    <p class="tr-bl">${esc(nm(b.nome||"Treino"))}</p>
    ${v>1?`<div class="tr-round"><button data-tr="r-" aria-label="Round anterior">−</button><span>Round <b>${x.round}</b> de ${v}</span><button data-tr="r+" aria-label="Próximo round">+</button></div>`:""}
-   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${esc(nm(txtI(i)))}${movBtn(txtI(i),i&&typeof i==="object"?i.d:"","tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}</li>`}).join("")}</ol>
+   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${movMini(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${esc(nm(txtI(i)))}${movBtnSem(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}</li>`}).join("")}</ol>
    ${comoBloco(b)?`<p class="tr-como">${comoBloco(b)}</p>`:""}
   </div>
   <div class="tr-relogio"><div id="tr-clock" class="tr-clock${c?" conta":""}">${relogioTxt()}</div><p id="tr-modo" class="tr-modo">${modoTxt()}</p>
