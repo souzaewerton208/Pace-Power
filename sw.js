@@ -44,9 +44,12 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  // ícones e manifesto do próprio site
-  if (url.origin === location.origin && (url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest")) {
-    e.respondWith(caches.match(req).then((m) => m || fetch(req)));
+  // ícones, manifesto e miniaturas dos exercícios (/mov/): cópia guardada; a primeira vez vem da rede e fica guardada
+  if (url.origin === location.origin && (url.pathname.startsWith("/icons/") || url.pathname.startsWith("/mov/") || url.pathname === "/manifest.webmanifest")) {
+    e.respondWith(caches.match(req).then((m) => m || fetch(req).then((r) => {
+      if (r.ok && url.pathname.startsWith("/mov/")) { const c = r.clone(); caches.open(CACHE).then((k) => k.put(req, c)); }
+      return r;
+    })));
     return;
   }
   // Firebase, fontes e bibliotecas: cópia guardada na hora e atualização por trás

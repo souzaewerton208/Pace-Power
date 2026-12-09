@@ -169,7 +169,7 @@ li>.mov-btn{display:flex;width:max-content}
 .mov-btn.mov-tr{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;margin-left:0}
 .mov-mini{float:right;position:relative;width:92px;aspect-ratio:4/3;margin:0 0 6px 10px;padding:0;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;cursor:zoom-in}
 .mov-mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.mov-mini img.b{animation:movTroca 1.8s steps(1) infinite}
+.mov-mini img.b{opacity:0}.mov-mini.vis img.b{animation:movTroca 1.8s steps(1) infinite}
 .mov-mini.mov-tr{width:104px;border-color:rgba(255,255,255,.3)}
 .mov-mini .play{position:absolute;right:4px;bottom:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;font-size:11px;display:grid;place-items:center}
 .mov-mini img.capa{object-fit:cover}.mov-mini img.capa.vert{transform:scale(3.2)}
@@ -207,7 +207,7 @@ li>.mov-btn{display:flex;width:max-content}
 .mov-salvar{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:var(--fs-sm)}.mov-salvar summary{font-weight:700;cursor:pointer;min-height:28px}
 .mov-passos{margin:8px 0;padding-left:20px;display:grid;gap:4px}
 .mov-link{display:flex;gap:6px}.mov-link input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:16px}
-li:has(>.mov-mini)::after{content:"";display:block;clear:both}
+.mov-clr{display:block;clear:both}
 @media (prefers-reduced-motion:reduce){.mov-mini img.b{animation:none;opacity:0}}
 .mov{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
 .mov[hidden]{display:none}
@@ -1457,6 +1457,7 @@ function render(){
  clearTimeout(render.bd);render.bd=setTimeout(atualizarBadge,500);
  ({exercicios:vExercicios,hyrox:vHyrox,dia:vDia,semana:vSemana,painel:vPainel,resultados:vRes,nutricao:vNutri,biblioteca:vBib,nova:vNova})[state.tab](document.getElementById("view"));
  Object.entries(state.msgs||{}).forEach(([id,t])=>{const e=document.getElementById(id);if(e&&t)e.textContent=t});
+ observarMinis();
  if(obsFocus){const ta=document.getElementById("diet-obs-input");if(ta&&ta.dataset.k===obsFocus.k){ta.focus();try{ta.setSelectionRange(obsFocus.s,obsFocus.e)}catch(e){}}}
 }
 
@@ -1538,6 +1539,11 @@ async function catalogo(){
  CAT={sha:j.sha,ex:j.ex,porId:new Map(j.ex.map(e=>[e[0],e])),pt,info:j.info||{},nomes};return CAT;
 }
 const fotoMov=(id,n)=>`https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@${CAT.sha}/exercises/${encodeURIComponent(id).replace(/%2F/g,"/")}/${n}.jpg`;
+/* miniatura leve (240 px, hospedada no app) para os exercícios da tabela; foto grande só na ficha */
+const miniMov=(id,n)=>CAT&&CAT.info&&CAT.info[id]?`/mov/${encodeURIComponent(id)}-${n}.jpg`:fotoMov(id,n);
+/* anima só as miniaturas que estão na tela (economiza bateria e deixa a rolagem lisa) */
+const movIO="IntersectionObserver" in window?new IntersectionObserver(es=>es.forEach(x=>x.target.classList.toggle("vis",x.isIntersecting)),{rootMargin:"60px"}):null;
+function observarMinis(){document.querySelectorAll(".mov-mini:not([data-io])").forEach(el=>{el.dataset.io="1";if(movIO)movIO.observe(el);else el.classList.add("vis")})}
 /* o que fica salvo para os dois: map (ligações feitas pela IA), fix (correções de vocês), video (vídeo escolhido por exercício) */
 /* antes do login lê a cópia do aparelho e tenta de novo depois; com o login, acompanha ao vivo (vídeo salvo por um aparece para o outro) */
 function aplicarMov(d){d=d||{};state.movPassos=Object.assign(state.movPassos||{},d.passos||{});state.movMap=Object.assign(state.movMap||{},d.map||{});state.movFix=Object.assign(state.movFix||{},d.fix||{});state.movVideo=Object.assign(state.movVideo||{},d.video||{})}
@@ -1549,7 +1555,8 @@ async function mapaMov(){
   try{window.fb.watch(P_MOV,d=>{if(!d)return;state.movVideo={};state.movFix={};aplicarMov(d);lsSet(P_MOV,d);const el=document.getElementById("mov");if(el&&el.dataset.nome&&!(document.activeElement&&document.activeElement.id==="mov-url"))el.innerHTML=movHTML(el.dataset.nome,el.dataset.how,"");if(state.tab==="dia")renderRemoto()})}catch(e){}}
  return state.movMap;
 }
-const fixaDe=n=>{if(!CAT)return null;const s=normPt(n);for(const p of CAT.pt)if(s.includes(p[0]))return {k:p[2],id:p[1]};return null};
+const fixaCache=new Map();
+const fixaDe=n=>{if(!CAT)return null;if(fixaCache.has(n))return fixaCache.get(n);const s=normPt(n);let r=null;for(const p of CAT.pt)if(s.includes(p[0])){r={k:p[2],id:p[1]};break}fixaCache.set(n,r);return r};
 /* resolve o exercício: correção de vocês > tabela fixa > ligação da IA. chave = termo da tabela (vale para as variações) */
 function movEx(t){
  const n=nomeEx(t);if(!n||n.length<3)return {n:"",e:null,k:"",vid:"",conhecido:true};
@@ -1758,7 +1765,7 @@ function movMini(t,how,cls){
  const {n,e,vid,vfmt}=movEx(t);if(!e&&!vid)return "";
  const dt=`type="button" class="mov-mini${cls?" "+cls:""}" data-mov="${esc(n)}" data-how="${esc(how||"")}" aria-label="Ver a demonstração de ${esc(n)}"`;
  if(!e)return `<button ${dt}><img class="capa${vfmt==="v"?" vert":""}" src="https://i.ytimg.com/vi/${vid}/mqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="play" aria-hidden="true">▶</span></button>`;
- return `<button ${dt}><img src="${fotoMov(e[0],0)}" alt="" loading="lazy" decoding="async">${e[4]>1?`<img class="b" src="${fotoMov(e[0],1)}" alt="" loading="lazy" decoding="async">`:""}${vid?`<span class="play" aria-hidden="true">▶</span>`:""}</button>`;
+ return `<button ${dt}><img src="${miniMov(e[0],0)}" alt="" loading="lazy" decoding="async">${e[4]>1?`<img class="b" src="${miniMov(e[0],1)}" alt="" loading="lazy" decoding="async">`:""}${vid?`<span class="play" aria-hidden="true">▶</span>`:""}</button>`;
 }
 /* sem imagem nem vídeo: botão para a explicação e para salvar um vídeo */
 const movBtnSem=(t,how,cls)=>{const m=movEx(t);return m.e||m.vid?"":movBtn(t,how,cls)};
@@ -1776,7 +1783,7 @@ function item(i,pace,ctx){
  const de=+o.desc&&!(ctx&&ctx.b&&+ctx.b.voltas>1)?`descanso ${segTxt(+o.desc)}`:"";
  const meta=[cg?`<span class="cg">Carga: ${esc(nm(cg))}</span>`:"",de?`<span>${de}</span>`:""].filter(Boolean).join("");
  const dose=doseTxt(i,ctx&&ctx.b);
- prepararMov();return `<li${pr?` class="princ"`:""}>${movMini(t,d)}${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Exercício de referência do dia: registre kg, repetições e RIR no modo treino ou depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}${movBtnSem(t,d)}</li>`;
+ prepararMov();return `<li${pr?` class="princ"`:""}>${movMini(t,d)}${pr?`<span class="pbadge">★ Principal</span> `:""}${dose?`<span class="dose">${esc(dose)}</span>`:""}${rich(t,pace)}${meta?`<span class="pres">${meta}</span>`:""}${hs?`<span class="sug">${esc(hs)}</span>`:""}${pr&&ctx.who?`<span class="how">Exercício de referência do dia: registre kg, repetições e RIR no modo treino ou depois do treino.</span>`:""}${d?`<span class="how">${esc(nm(d))}</span>`:""}${movBtnSem(t,d)}<span class="mov-clr"></span></li>`;
 }
 const descP=s=>s.desc?`<p class="desc">${esc(nm(s.desc))}</p>`:"";
 function blocos(s,pace,who,d){
@@ -2224,11 +2231,11 @@ function listaExercicios(){
  }).sort((a,b)=>a.nome.localeCompare(b.nome,"pt"));
 }
 function itensExHTML(){
- const l=listaExercicios();
+ const l=listaExercicios(),cont=new Map();quemsFicha().forEach(w=>historicoCargas(w).forEach(h=>{const c=chaveEx(h.ex);cont.set(c,(cont.get(c)||0)+1)}));
  if(!l.length)return `<p class="lead">Nenhum exercício encontrado.</p>`;
  return l.map(x=>{const e=x.id!=="-"?CAT.porId.get(x.id):null,inf=e?infoMov(x.id):null,m=movEx(x.nome);
-  const tem=quemsFicha().map(w=>histEx(x.nome,w).length).reduce((a,b)=>a+b,0);
-  const capa=e?`<img src="${fotoMov(e[0],0)}" alt="" loading="lazy" decoding="async">`:m.vid?`<img src="https://i.ytimg.com/vi/${m.vid}/mqdefault.jpg" alt="" loading="lazy" decoding="async">`:`<span aria-hidden="true">▶</span>`;
+  const tem=cont.get(chaveEx(x.nome))||0;
+  const capa=e?`<img src="${miniMov(e[0],0)}" alt="" loading="lazy" decoding="async">`:m.vid?`<img src="https://i.ytimg.com/vi/${m.vid}/mqdefault.jpg" alt="" loading="lazy" decoding="async">`:`<span aria-hidden="true">▶</span>`;
   return `<button type="button" class="ex-item" data-mov="${esc(x.nome)}" data-how=""><span class="ex-capa">${capa}</span><span class="ex-txt"><b>${esc(x.nome)}</b><small>${inf?esc(inf[0].map(z=>MUSC[z]||z).join(", ")):"HYROX e condicionamento"}${e&&EQUIP[e[2]]?" · "+esc(EQUIP[e[2]]):""}</small></span>${tem?`<span class="ex-reg" title="Registros de carga">${tem}</span>`:""}</button>`}).join("");
 }
 function vExercicios(v){
@@ -2318,7 +2325,7 @@ function renderTreino(){
   <div class="tr-corpo">
    <p class="tr-bl">${esc(nm(b.nome||"Treino"))}</p>
    ${v>1?`<div class="tr-round"><button data-tr="r-" aria-label="Round anterior">−</button><span>Round <b>${x.round}</b> de ${v}</span><button data-tr="r+" aria-label="Próximo round">+</button></div>`:""}
-   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${movMini(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${esc(nm(txtI(i)))}${movBtnSem(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}</li>`}).join("")}</ol>
+   <ol class="tr-itens">${(b.itens||[]).map(i=>{const ds=doseTxt(i,b);const pc=x.who&&pedeCarga(i,b),pi=pc?principalDe(x.s):null;return `<li>${ds?`<span class="dose">${esc(ds)}</span>`:""}${movMini(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${esc(nm(txtI(i)))}${movBtnSem(txtI(i),i&&typeof i==="object"?i.d:"","mov-tr")}${pc?cgRowHTML(x.who,x.d,{ex:nomeEx(txtI(i)),principal:pi===i}):""}<span class="mov-clr"></span></li>`}).join("")}</ol>
    ${comoBloco(b)?`<p class="tr-como">${comoBloco(b)}</p>`:""}
   </div>
   <div class="tr-relogio"><div id="tr-clock" class="tr-clock${c?" conta":""}">${relogioTxt()}</div><p id="tr-modo" class="tr-modo">${modoTxt()}</p>
@@ -2328,6 +2335,7 @@ function renderTreino(){
     <button data-tr="desc" data-n="${desc}" class="${c&&c.tipo==="desc"?"on":""}">Descanso ${segTxt(desc)}</button>
     ${c?`<button data-tr="parar">Parar</button>`:""}</div></div>
   <div class="tr-nav"><button class="btn ghost" data-tr="ant" ${x.bi?"":"disabled"}>Anterior</button>${x.bi<n-1?`<button class="btn" data-tr="prox">Próximo bloco</button>`:`<button class="btn tr-fim" data-tr="fim">Concluir treino</button>`}</div></div>`;
+ observarMinis();
 }
 function tickTreino(){
  const x=T.s;if(!x)return;const c=x.cron;
@@ -4153,7 +4161,7 @@ view.addEventListener("focusout",()=>{
 });
 /* guarda o rascunho da observação a cada tecla, para não perder o texto se a tela for redesenhada */
 view.addEventListener("input",e=>{
- if(e.target.id==="ex-busca"){state.exBusca=e.target.value;const l=document.getElementById("ex-lista");if(l)l.innerHTML=itensExHTML();return}
+ if(e.target.id==="ex-busca"){state.exBusca=e.target.value;clearTimeout(state.exBuscaT);state.exBuscaT=setTimeout(()=>{const l=document.getElementById("ex-lista");if(l){l.innerHTML=itensExHTML();observarMinis()}},150);return}
  if(e.target.id==="diet-obs-input")state.dietObsDraft={k:e.target.dataset.k,v:e.target.value};
 });
 view.addEventListener("change",e=>{
@@ -4254,6 +4262,8 @@ async function initCloud(){
   state.currentId=w.id;lsSet(P_PLAN,w);
   if(!wasCurrent)return; /* quem está olhando uma semana antiga continua nela */
   const changed=w.id!==state.week.id;state.week=w;
+  /* semana trocou (a cópia do celular era da semana passada): abre no dia de hoje */
+  if(changed&&todayIdx()>=0)state.dia=todayIdx();
   if(changed){state.hist=null;load(pLog()).then(l=>{applyLog(l);load(pRes()).then(rr=>{state.res={pace:(rr&&rr.pace)||{},power:(rr&&rr.power)||{}};syncRH();bindWeekWatchers();renderRemoto()})})}
   else{syncRH();renderRemoto()}
  });
@@ -4279,7 +4289,9 @@ async function initCloud(){
  state.weeks=[{id:state.week.id,nome:state.week.nome}];
  /* perfil deste celular; na primeira vez pergunta quem está usando */
  state.eu=lsGet("eu");aplicarEu();if(!state.eu)state.sheet="eu";
- state.dia=Math.max(0,todayIdx());render();
+ state.dia=Math.max(0,todayIdx());state.diaRef=new Date().toDateString();render();
+ /* app aberto em segundo plano de um dia para o outro: ao voltar, vai para o dia de hoje */
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;const h=new Date().toDateString();if(h===state.diaRef)return;state.diaRef=h;const i=todayIdx();if(i>=0){state.dia=i;if(!T.s)render()}});
  initCloud();
   /* app instalável e abre sem internet (só em https, como na Vercel) */
  if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});
