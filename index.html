@@ -4284,16 +4284,18 @@ async function syncGarmin(who,manual){
  }catch(e){if(manual)say(id,ivlErr(e))}
  I.busy[who]=false;
 }
-/* ao abrir o app (e ao voltar para ele): vê quem tem conta ligada e atualiza a cada 2 horas */
+/* ao abrir o app (e ao voltar para ele): vê quem tem conta ligada e busca os treinos feitos a cada 15 min;
+   com o app aberto na tela, confere de novo a cada 15 min (treino terminado entra sozinho, já marcado como feito) */
 async function ivlIniciar(){
  const u=window.fb&&window.fb.user&&window.fb.user();if(!u||u.anonimo)return;
  const I=state.ivl;
  if(!I.checado||Date.now()-I.checado>6*3600e3){try{const j=await ivl();I.on={power:!!j.power,pace:!!j.pace};I.checado=Date.now()}catch(e){return}}
  ["power","pace"].forEach(w=>{if(!(I.bem[w]||[]).length){const c=lsGet("ivl-bem-"+w);if(c&&Array.isArray(c.bem))I.bem[w]=c.bem}});
- for(const w of quemsEu()){if(!I.on[w])continue;const c=lsGet("ivl-bem-"+w);if(!c||Date.now()-c.t>2*3600e3)await syncGarmin(w,false).catch(()=>{})}
+ for(const w of quemsEu()){if(!I.on[w])continue;const c=lsGet("ivl-bem-"+w);if(!c||Date.now()-c.t>15*60e3)await syncGarmin(w,false).catch(()=>{})}
  renderRemoto();
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state.connected){ivlIniciar();setTimeout(autoSemana,3000)}});
+setInterval(()=>{if(!document.hidden&&state.connected)ivlIniciar()},15*60e3);
 /* resumo do relógio para a IA montar a semana seguinte */
 function relogioIA(who){
  const b=(state.ivl.bem[who]||[]).filter(w=>w.ctl!=null||w.hrv!=null||w.sono!=null);if(!b.length)return "";
