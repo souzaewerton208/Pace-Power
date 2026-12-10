@@ -2005,7 +2005,7 @@ function faixa(who,d,day){
 const minReal=s=>kpiMin(s)||+s.min||0;
 function kpiChip(s,who,d){
  const k=kpiMin(s);if(!k)return "";
- const f=faixa(who,d,state.week.dias[d]),fora=f&&(k<f[0]-1||k>f[1]+1);
+ const f=s.ajuste?null:faixa(who,d,state.week.dias[d]),fora=f&&(k<f[0]-1||k>f[1]+1);
  return `<span class="kpi${fora?" warn":""}" title="Tempo real calculado pelo KPI: séries × repetições (4 s cada) ou tempo, mais descansos e preparação">≈ <b>${k}</b> min reais${f?` · alvo ${f[0]}–${f[1]}`:""}</span>`;
 }
 
@@ -2221,6 +2221,70 @@ const sessaoDe=(who,d)=>{const day=state.week.dias[d];return who==="power"?day.p
 const anelHTML=(p,txt,cls)=>`<div class="ring ${cls||""}" style="--p:${Math.max(0,Math.min(100,Math.round(p)))}"><b>${txt}</b></div>`;
 const corDe=s=>s>=75?"":s>=55?"mid":"low";
 /* prontidão do dia: questionário (60%) e relógio (40%: HRV contra a média de 7 dias, sono e forma) */
+/* ===== Ajuste automático pela prontidão (sem IA, na hora, funciona sem internet)
+   Hoje, com a prontidão disponível (questionário e/ou relógio), o treino do dia já aparece ajustado:
+   70 ou mais: sem mudança; 55 a 69: reduzido (−20% de volume, esforço até 7); 40 a 54: leve (−40%, esforço até 6,
+   longe da falha); abaixo de 40, ou abaixo de 55 com o relógio muito ruim: recuperação ativa no lugar do treino.
+   O plano salvo não muda: o ajuste é calculado na tela e no modo treino, e "Usar o treino original" desfaz (log.ajuste).
+   A corrida da pace é do treinador dela e nunca é alterada. */
+const AJ_NIVEIS={
+ reduzido:{pct:.8,rpe:7,rir:"deixe 1 rep a mais sobrando",txt:"volume cerca de 20% menor e esforço até 7"},
+ leve:{pct:.6,rpe:6,rir:"cerca de 10% menos carga e 3 reps sobrando",txt:"volume cerca de 40% menor, esforço até 6 e longe da falha"},
+ recuperar:{txt:"recuperação ativa (Z1 e mobilidade) no lugar do treino"}};
+function nivelAjuste(P){
+ if(!P||!P.s)return null;
+ if(P.s<40||(P.s<55&&P.g!=null&&P.g<45))return "recuperar";
+ return P.s<55?"leve":P.s<70?"reduzido":null;
+}
+const AQ_RX=/aquec|mobilidade|volta à calma|alongamento|respira|ativação/i;
+function sessaoRecuperar(s,P){
+ const base=KB&&(KB.treinos||[]).find(x=>x.id==="ref-mo-regenerativo");
+ const r=base?JSON.parse(JSON.stringify(base)):{titulo:"",desc:"",tipo:"Regenerativo",min:40,rpe:3,km:0,zonas:[25,0,0,0,0],blocos:[
+  {nome:"Cardio leve",voltas:1,modo:"",como:"",itens:[{t:"Bike, caminhada ou remo em Z1 25 min",d:"Bem leve, respirando pelo nariz.",series:1,reps:0,seg:1500,desc:0,lados:1,carga:"Z1"}]},
+  {nome:"Mobilidade",voltas:1,modo:"",como:"",itens:[{t:"Mobilidade de quadril, tornozelo e coluna 15 min",d:"90/90, tornozelo na parede, rotação torácica.",series:1,reps:0,seg:900,desc:0,lados:1,carga:"peso do corpo"}]}]};
+ delete r.ref;delete r.id;delete r.benchmark;
+ r.titulo=`Recuperação ativa (no lugar de: ${s.titulo})`;r.tipo="Regenerativo";r.rpe=3;
+ r.desc="Corpo pedindo descanso hoje: cardio bem leve e mobilidade para recuperar e voltar forte amanhã.";
+ r.min=kpiMin(r)||r.min;r.ajuste={nivel:"recuperar",s:P.s};
+ r.nota=`Ajustado pela prontidão (${P.s}): ${AJ_NIVEIS.recuperar.txt}.`;
+ return r;
+}
+function ajustarSessao(s,nivel,P){
+ if(!s||descanso(s))return s;
+ if(nivel==="recuperar")return sessaoRecuperar(s,P);
+ const N=AJ_NIVEIS[nivel],c=JSON.parse(JSON.stringify(s)),r=x=>Math.max(1,Math.round(x*N.pct));
+ (c.blocos||[]).forEach(b=>{
+  if(AQ_RX.test(b.nome||""))return;
+  const m=modoDe(b),v=+b.voltas||1;
+  if(m==="amrap"||m==="emom"){
+   /* o tempo do AMRAP/EMOM vem do nome ("AMRAP 14 min"): reduz o número escrito também */
+   /* EMOM com rodadas (voltas × exercícios = minutos) e AMRAP com voltas = minutos: o número do nome segue as voltas novas */
+   const nv=v>1?r(v):v,ni=(b.itens||[]).length,novo=n=>m==="emom"&&v>1&&n===v*ni?nv*ni:v>1&&n===v?nv:r(n);
+   const tr=t=>{t=String(t||"");const rx=/(\d{1,2})(\s*(?:min\b|minutos|'|’))/gi;
+    return rx.test(t)?t.replace(rx,(x,n,u)=>novo(+n)+u):t.replace(/((?:emom|amrap)\s*)(\d{1,2})/gi,(x,a,n)=>a+novo(+n))};
+   b.nome=tr(b.nome);b.como=tr(b.como);b.voltas=nv;
+  }else if(v>1)b.voltas=r(v);
+  else(b.itens||[]).forEach(i=>{if(!i||typeof i!=="object")return;
+   if(+i.series>=2)i.series=r(+i.series);
+   else if(+i.seg>=300&&!+i.reps)i.seg=Math.max(60,Math.round(+i.seg*N.pct/60)*60)});
+  (b.itens||[]).forEach(i=>{if(i&&typeof i==="object"&&+i.reps&&i.carga)i.carga=`${i.carga} · hoje: ${N.rir}`});
+ });
+ c.rpe=Math.min(+c.rpe||N.rpe,N.rpe);
+ if(Array.isArray(c.zonas)&&c.zonas.length===5){c.zonas=c.zonas.map(z=>Math.round((+z||0)*N.pct));if(nivel==="leve"){c.zonas[1]+=c.zonas[3]+c.zonas[4];c.zonas[3]=0;c.zonas[4]=0}}
+ /* duração: a do plano escalada pela queda do tempo real (aquecimento e mobilidade não encolhem) */
+ const k0=kpiMin(s),k1=kpiMin(c),m0=+s.min||k0;
+ c.min=k0&&k1?Math.min(m0,Math.round(m0*k1/k0)):Math.round(m0*N.pct);
+ c.ajuste={nivel,s:P.s};
+ c.nota=`Ajustado pela prontidão (${P.s}): ${N.txt}.`+(c.nota?" "+c.nota:"");
+ return c;
+}
+const ehHoje=d=>d===todayIdx()&&state.week.id===state.currentId;
+/* a sessão que vale hoje: a ajustada (se houver ajuste e a pessoa não pediu o original) ou a do plano */
+function sesHoje(who,d,s){
+ if(!s||!ehHoje(d)||((state.log.ajuste||{})[`${d}:${who}`])==="original"||isC(`${d}:${who}:naofez`)||(state.editing&&state.editing.dia===d))return s;
+ const P=prontidaoDia(who,d),n=nivelAjuste(P);
+ return n?ajustarSessao(s,n,P):s;
+}
 function prontidaoDia(who,d){
  const q=prontScore((state.log.prontidao||{})[`${d}:${who}`]),fat=[];
  const b=(state.ivl.bem[who]||[]),u=b[b.length-1],hoje=addDias(state.week.id,d);
@@ -2261,8 +2325,14 @@ function heroHTML(who,d){
  const hs=horasSono(state.log,`${d}:${who}`),sono=hs>=7,seq=seqDias(who);
  const tr=dsc?{p:100,t:"folga",ok:1}:feito?{p:100,t:"✓",ok:1}:naofez?{p:0,t:"—"}:{p:0,t:"0%"};
  const an=(p,txt,lbl,ok,alvo)=>`<button class="anel${ok?" ok":""}" ${alvo?`data-ir="${alvo}"`:""}>${anelHTML(p,txt,ok?"":p>=50?"mid":"low")}<span>${lbl}</span></button>`;
- /* corpo pedindo menos: oferece ajustar o treino de hoje com a IA */
- const pesado=!feito&&!naofez&&!dsc&&!(state.ajusteOk||{})[`${d}:${who}`]&&P.s&&(P.s<55||(P.s<70&&P.g!=null&&P.g<60));
+ /* ajuste automático pela prontidão: avisa o que mudou e deixa voltar ao original (ou pedir uma versão à IA) */
+ const nAj=!naofez&&!dsc?nivelAjuste(P):null,orig=((state.log.ajuste||{})[`${d}:${who}`])==="original";
+ const corridaFixa=run?` A corrida é do seu treinador e não muda: se a prontidão estiver baixa, combine com ele.`:"";
+ const ajBox=!nAj?"":orig
+  ?`<div class="ajuste"><b>Treino original mantido.</b> A prontidão de hoje (${P.s}) pedia: ${esc(AJ_NIVEIS[nAj].txt)}.
+    <div class="btns"><button class="btn sm ghost" data-act="aj-auto" data-who="${who}" data-d="${d}">Ajustar pela prontidão</button></div></div>`
+  :`<div class="ajuste ${nAj==="reduzido"?"":"low"}"><b>Treino de hoje ajustado automaticamente.</b> Prontidão ${P.s}: ${esc(AJ_NIVEIS[nAj].txt)}.${esc(corridaFixa)}${state.ivl.on[who]?" O relógio continua com o treino original.":""}
+    <div class="btns">${feito?"":`<button class="btn sm ghost" data-act="aj-orig" data-who="${who}" data-d="${d}">Usar o treino original</button><button class="btn sm ghost" data-act="ajuste-ia" data-who="${who}" data-d="${d}" data-tipo="${nAj==="recuperar"?"mob":"leve"}">Pedir versão à IA</button>`}</div></div>`;
  const eu=state.eu,parab=eu&&eu!=="ambos"&&eu!==who&&feito&&!dsc;
  return `<div class="hero-c ${who}">
   <div class="hero-top"><span class="badge ${who==="power"?"po":"pa"}"><i></i>${esc(quem(who))}</span>${seq?`<span class="seq">🔥 <b>${seq}</b> ${seq>1?"dias seguidos":"dia"} no plano</span>`:""}</div>
@@ -2273,8 +2343,7 @@ function heroHTML(who,d){
    ${an(meta?ml/meta*100:0,meta?num((ml/1000).toFixed(1))+"L":"—","Água",meta&&ml>=meta,"agua")}
    ${an(meals.length?mf/meals.length*100:0,`${mf}/${meals.length}`,"Refeições",meals.length&&mf===meals.length)}
    ${an(hs?Math.min(100,hs/7*100):0,hs?(hs>=9?"9+":hs<=4?"4-":hs)+"h":"—","Sono",sono)}</div>
-  ${pesado?`<div class="ajuste ${P.s<55?"low":""}"><b>Seu corpo está pedindo menos hoje.</b> Quer ajustar o treino?
-   <div class="btns"><button class="btn sm" data-act="ajuste-ia" data-who="${who}" data-d="${d}" data-tipo="leve">Versão mais leve</button><button class="btn sm ghost" data-act="ajuste-ia" data-who="${who}" data-d="${d}" data-tipo="mob">Trocar por mobilidade</button><button class="btn sm ghost" data-act="ajuste-ok" data-who="${who}" data-d="${d}">Manter</button></div></div>`:""}
+  ${ajBox}
   ${dsc||feito||naofez?"":comecarBtn(who,d,s)}
   ${parab?`<button class="btn sm ghost parabens" data-act="parabens" data-who="${who}" ${(lsGet("parabens")||{})[state.week.id+":"+d+":"+who]?"disabled":""}>${(lsGet("parabens")||{})[state.week.id+":"+d+":"+who]?"Parabéns enviado ✓":`Mandar parabéns para ${esc(quem(who))} 👏`}</button>`:""}
  </div>`;
@@ -2573,7 +2642,7 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return `${Math.floor(s/60)}:${String(
 /* minutos de EMOM e AMRAP: rounds do bloco ou o número escrito no nome ("AMRAP 12'", "EMOM 10 min") */
 const minBloco=b=>+(((b.nome||"")+" "+(b.como||"")).match(/(\d{1,2})\s*(?:min|'|’|minutos)/i)||[])[1]||+((b.nome||"").match(/(?:emom|amrap)\s*(\d{1,2})/i)||[])[1]||0;
 function abrirTreino(who,d){
- const day=state.week.dias[d],s=who==="power"?day.power:(day.pace[opt(d)]||day.pace.a);if(!s)return;
+ const day=state.week.dias[d],s=sesHoje(who,d,who==="power"?day.power:(day.pace[opt(d)]||day.pace.a));if(!s)return;
  try{T.ac=T.ac||new (window.AudioContext||window.webkitAudioContext)();T.ac.resume&&T.ac.resume()}catch(e){}
  T.s={who,d,s,bi:0,round:1,ini:Date.now(),cron:null};
  document.body.classList.add("sheet-aberto");
@@ -2711,8 +2780,8 @@ function vDia(v){
   ${day.nota?`<p class="daynote">${rich(day.nota,false)}</p>`:`<div style="height:22px"></div>`}
   ${d===ti&&state.week.id===state.currentId?`<div class="hero">${ver!=="pace"?heroHTML("power",d):""}${ver!=="power"?heroHTML("pace",d):""}</div>`:""}
   <div class="cols${ver==="ambos"?"":" one"}">
-   ${ver!=="pace"?`<section class="col"><div class="colhead"><span class="badge po"><i></i>${esc(NP())}</span><span class="goal">Hyrox, Crossfit e musculação</span></div>${prontHTML("power",d)}${powerCard(day.power,d)}</section>`:""}
-   ${ver!=="power"?`<section class="col"><div class="colhead"><span class="badge pa"><i></i>${esc(NA())}</span><span class="goal">Corrida e força (60–70 min/dia)</span></div>${prontHTML("pace",d)}${day.pace.corrida?runCard(day.pace.corrida,d):""}${optCard(day.pace,d)}</section>`:""}
+   ${ver!=="pace"?`<section class="col"><div class="colhead"><span class="badge po"><i></i>${esc(NP())}</span><span class="goal">Hyrox, Crossfit e musculação</span></div>${prontHTML("power",d)}${powerCard(sesHoje("power",d,day.power),d)}</section>`:""}
+   ${ver!=="power"?`<section class="col"><div class="colhead"><span class="badge pa"><i></i>${esc(NA())}</span><span class="goal">Corrida e força (60–70 min/dia)</span></div>${prontHTML("pace",d)}${day.pace.corrida?runCard(day.pace.corrida,d):""}${optCard({...day.pace,a:sesHoje("pace",d,day.pace.a),b:sesHoje("pace",d,day.pace.b)},d)}</section>`:""}
   </div>`;
 }
 /* seletor de pessoa (Ewerton, Joanna, os dois), no mesmo estilo das abas da dieta */
@@ -3434,7 +3503,7 @@ function evolucaoIA(who){
    const obs=Object.entries(lg.dietObs||{}).filter(([k,v])=>k.split(":")[1]===who&&v).map(([,v])=>v).slice(0,3);
    const fol=Object.keys(lg.chk||{}).filter(k=>{const [,w,s]=k.split(":");return w===who&&s==="naofez"&&lg.chk[k]}).map(k=>k.split(":")[0]),folEsc=fol.filter(d=>(lg.chk||{})[`${d}:${who}:descansei`]).length;
    const dm=media(dif);
-   return `- ${h.nome||id}${id===state.week.id?" (semana atual, em andamento)":""}: treinos feitos ${pct(who==="power"?st.adPo:st.adPa)}; ${fol.length?`dias sem treino ${fol.length} (${folEsc} descanso por cansaço, ${fol.length-folEsc} imprevisto); `:""}carga sRPE ${cg.total}; esforço real ${dif.length?`${dm>0?"+":""}${dm.toFixed(1)} em relação ao planejado (${dif.length} sessões)`:"não registrado"}; prontidão média ${pr.length?Math.round(media(pr)):"não registrada"}; `
+   return `- ${h.nome||id}${id===state.week.id?" (semana atual, em andamento)":""}: treinos feitos ${pct(who==="power"?st.adPo:st.adPa)}; ${fol.length?`dias sem treino ${fol.length} (${folEsc} descanso por cansaço, ${fol.length-folEsc} imprevisto); `:""}carga sRPE ${cg.total}; esforço real ${dif.length?`${dm>0?"+":""}${dm.toFixed(1)} em relação ao planejado (${dif.length} sessões)`:"não registrado"}; prontidão média ${pr.length?Math.round(media(pr)):"não registrada"}; ${(()=>{const aj=Object.entries(lg.prontidao||{}).filter(([k,p])=>k.split(":")[1]===who&&prontScore(p)&&prontScore(p)<70&&((lg.ajuste||{})[k])!=="original").length;return aj?`treino reduzido automaticamente pela prontidão em ${aj} dia${aj>1?"s":""} (o esforço menor nesses dias foi planejado, não é sinal de treino fácil); `:""})()}`
     +(who==="pace"?`corridas ${st.runsDone} de ${st.runs}, ${num(st.kmPa.toFixed(1))} km importados; `:`${num(st.kmPo.toFixed(1))} km importados; `)
     +`sono 7h+ em ${who==="power"?st.sonoPo:st.sonoPa} dias; dieta ${ds.length?`${ds.filter(x=>x==="ok").length} dias seguida, ${ds.filter(x=>x==="partial").length} parcial, ${ds.filter(x=>x==="off").length} fora`:"sem registro"}${obs.length?` (obs.: ${obs.join(" / ")})`:""}; cargas do principal: ${cargas.join(", ")||"não registradas"}`;
   });
@@ -4481,6 +4550,10 @@ view.addEventListener("click",e=>{
  if(t.dataset.opt){const mudou=opt(+t.dataset.d)!==t.dataset.opt;state.log.opt[t.dataset.d]=t.dataset.opt;state.editing=null;saveLog({opt:{[t.dataset.d]:t.dataset.opt}});render();if(mudou)reenviarAjuste([[+t.dataset.d,t.dataset.opt]]);return}
  if(t.dataset.genWho!==undefined){const a=document.getElementById("ajustes");if(a)state.ajustesTxt=a.value;state.genWho=t.dataset.genWho;render();return}
  const act=t.dataset.act;
+ /* ajuste automático pela prontidão: voltar ao original ou reativar */
+ if(act==="aj-orig"||act==="aj-auto"){const k=`${+t.dataset.d}:${t.dataset.who}`,v=act==="aj-orig"?"original":"auto";
+  state.log.ajuste=state.log.ajuste||{};state.log.ajuste[k]=v;saveLog({ajuste:{[k]:v}});render();
+  aviso(v==="original"?"Treino original de volta.":"Treino ajustado pela prontidão.");return}
  /* prontidão baixa: refaz o treino de hoje com a IA numa versão leve ou de mobilidade */
  if(act==="ajuste-ia"){const who=t.dataset.who,d=+t.dataset.d,slot=who==="power"?"power":opt(d);
   if(state.redo&&state.redo.ctl)state.redo.ctl.abort();state.editing=null;
@@ -4654,7 +4727,7 @@ document.getElementById("fileIn").addEventListener("change",async e=>{const f=e.
 
 /* Inicialização e Observadores em Tempo Real */
 function applyCfg(c){if(!c)return;if(Array.isArray(c.paces))state.cfg.paces=c.paces;if(c.nomes)state.cfg.nomes={...state.cfg.nomes,...c.nomes};if(c.pesos)state.cfg.pesos={...state.cfg.pesos,...c.pesos};if(typeof c.prova==="string")state.cfg.prova=c.prova;}
-function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},cargas:l.cargas||{},cargasEx:l.cargasEx||{},motivo:l.motivo||{},resumo:l.resumo||{},sono:l.sono||{}}}
+function applyLog(l){l=l||{};state.log={chk:l.chk||{},opt:l.opt||{},dietStatus:l.dietStatus||{},dietObs:l.dietObs||{},agua:l.agua||{},rpe:l.rpe||{},prontidao:l.prontidao||{},ajuste:l.ajuste||{},cargas:l.cargas||{},cargasEx:l.cargasEx||{},motivo:l.motivo||{},resumo:l.resumo||{},sono:l.sono||{}}}
 
 let unsubWeek=[];
 /* a aba Resultados guarda a semana atual: mantém ela apontando para os dados vivos */
