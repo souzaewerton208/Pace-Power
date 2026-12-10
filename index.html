@@ -903,6 +903,7 @@ button.pg-w{cursor:pointer} button.pg-w:disabled{cursor:default}
     <button role="tab" data-tab="painel" aria-selected="false">Progresso</button>
     <button role="tab" data-tab="resultados" aria-selected="false">Resultados</button>
     <button role="tab" data-tab="hyrox" aria-selected="false">HYROX</button>
+    <button role="tab" data-tab="benchmarks" aria-selected="false">Benchmarks</button>
     <button role="tab" data-tab="exercicios" aria-selected="false">Exercícios</button>
     <button role="tab" data-tab="biblioteca" aria-selected="false">Biblioteca</button>
     <button role="tab" data-tab="nova" aria-selected="false">Nova semana</button>
@@ -1529,6 +1530,7 @@ function renderSheet(){
   :`<h3>Mais</h3>
     ${item("resultados","Resultados","Histórico das semanas e análise do treinador")}
     ${item("hyrox","HYROX","Meta de prova, estações e simulados")}
+    ${item("benchmarks","Benchmarks","Resultados dos testes e evolução")}
     ${item("exercicios","Exercícios","Como fazer, histórico e recordes de cada exercício")}
     ${item("biblioteca","Biblioteca","Treinos do treinador para usar na semana")}
     ${item("nova","Nova semana","Montar a próxima semana com a IA")}
@@ -1584,13 +1586,13 @@ function render(){
  document.body.dataset.tab=state.tab;
  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===state.tab));
  /* barra de baixo (celular): "Mais" fica marcado quando a aba aberta está dentro dele */
- const emMais=["resultados","hyrox","exercicios","biblioteca","nova"].includes(state.tab);
+ const emMais=["resultados","hyrox","benchmarks","exercicios","biblioteca","nova"].includes(state.tab);
  document.querySelectorAll("#botnav button").forEach(b=>b.setAttribute("aria-current",(b.dataset.tab?b.dataset.tab===state.tab:emMais)?"page":"false"));
  const chip=document.getElementById("eu-chip");
  if(chip){const e=state.eu;chip.className="eu-chip "+(e==="power"?"po":e==="pace"?"pa":"");chip.innerHTML=`<i></i>${esc(e==="power"?NP():e==="pace"?NA():e==="ambos"?"Os dois":"Quem é você?")}`}
  renderSheet();
  clearTimeout(render.bd);render.bd=setTimeout(atualizarBadge,500);
- ({exercicios:vExercicios,hyrox:vHyrox,dia:vDia,semana:vSemana,painel:vPainel,resultados:vRes,nutricao:vNutri,biblioteca:vBib,nova:vNova})[state.tab](document.getElementById("view"));
+ ({exercicios:vExercicios,hyrox:vHyrox,benchmarks:vBench,dia:vDia,semana:vSemana,painel:vPainel,resultados:vRes,nutricao:vNutri,biblioteca:vBib,nova:vNova})[state.tab](document.getElementById("view"));
  Object.entries(state.msgs||{}).forEach(([id,t])=>{const e=document.getElementById(id);if(e&&t)e.textContent=t});
  observarMinis();
  if(obsFocus){const ta=document.getElementById("diet-obs-input");if(ta&&ta.dataset.k===obsFocus.k){ta.focus();try{ta.setSelectionRange(obsFocus.s,obsFocus.e)}catch(e){}}}
@@ -2459,6 +2461,103 @@ function hyroxIA(){
  const lin=HX.map(([k,n,b])=>{const l=H.marcas.filter(m=>m.est===k).map(m=>secOf(m.tempo)).filter(Boolean);return l.length?`${n}: melhor ${hms(Math.min(...l))}, meta ${hms(Math.round(b*e))}`:""}).filter(Boolean);
  return `HYROX (power): meta ${hms(meta)}; fase: ${f}. ${lin.join("; ")}. Dê mais atenção às estações mais longe da meta.`;
 }
+/* ===== Benchmarks: resultados dos testes (CrossFit, HYROX, corrida e força) com histórico e evolução.
+   Ficam em "benchmarks/v1", um registro por id dentro de "regs" (os dois aparelhos gravam sem apagar um ao outro).
+   Tipos: tempo (menor é melhor), voltas (AMRAP "12+5"), reps, minutos (EMOM até falhar) e carga (kg ou "kg × reps" → 1RM estimado). */
+const P_BM="benchmarks/v1";
+const TESTES_FIXOS=[
+ ["t-5km","Corrida 5 km contra o relógio","tempo","ambos"],["t-3km","Corrida 3 km contra o relógio","tempo","ambos"],["t-1km","Corrida 1 km máximo","tempo","ambos"],
+ ["t-remo2k","Remo 2000 m","tempo","ambos"],["t-barra","Máximo de barras fixas seguidas","reps","ambos"],
+ ["t-rm-agach","1RM: agachamento livre","carga","ambos"],["t-rm-terra","1RM: levantamento terra","carga","ambos"],["t-rm-supino","1RM: supino","carga","ambos"],
+ ["t-rm-hip","1RM: hip thrust","carga","pace"],["t-rm-trap","1RM: terra com trap bar","carga","pace"],["t-rm-legpress","1RM: leg press","carga","pace"],["t-rm-puxada","1RM: puxada na polia","carga","pace"],
+ ["t-rm-frontal","1RM: agachamento frontal","carga","power"],["t-rm-clean","1RM: clean","carga","power"],["t-rm-snatch","1RM: snatch","carga","power"],["t-rm-press","1RM: strict press","carga","power"]];
+const BM_TIPOS={tempo:"Tempo (m:ss)",voltas:"Voltas + reps (12+5)",reps:"Repetições",minutos:"Minutos completos",carga:"Carga (kg ou kg × reps)"};
+const tipoBench=t=>(t.blocos||[]).some(b=>b.modo==="amrap")?"voltas":t.id==="ref-cf-chelsea"?"minutos":"tempo";
+/* lista de benchmarks de um atleta: [id, nome, tipo, grupo] */
+function benchLista(who){
+ const kb=KB?(KB.treinos||[]).filter(t=>t.benchmark&&kbPara(t,who)).map(t=>[t.id,t.titulo,tipoBench(t),t.categoria==="Hyrox"?"HYROX":"CrossFit"]):[];
+ return [...kb,...TESTES_FIXOS.filter(x=>x[3]==="ambos"||x[3]===who).map(([id,n,tp])=>[id,n,tp,"Corrida e força"])];
+}
+async function carregarBench(semRender){
+ if(state.bm&&state.bm.ok)return;
+ const h=(await load(P_BM))||{};state.bm={ok:1,regs:h.regs||{}};
+ if(!semRender)render();
+}
+/* lê o que foi digitado: devolve {num, txt} ou null */
+function lerBench(tipo,v){
+ v=String(v||"").trim();if(!v)return null;
+ if(tipo==="tempo"){const s=secOf(v);return s>0?{num:s,txt:hms(s)}:null}
+ if(tipo==="voltas"){const m=v.match(/^(\d+)\s*(?:\+\s*(\d+))?$/);return m?{num:+m[1]*1000+(+m[2]||0),txt:`${+m[1]}${+m[2]?"+"+(+m[2]):""}`}:null}
+ if(tipo==="carga"){const m=v.replace(",",".").match(/^(\d+(?:\.\d+)?)\s*(?:kg)?\s*(?:[x×*]\s*(\d+))?$/i);if(!m)return null;const kg=+m[1],r=+m[2]||1;
+  const est=r>1?kg*(1+r/30):kg;return est>0?{num:Math.round(est*10)/10,txt:r>1?`${num(Math.round(est))} kg (${num(kg)} × ${r})`:`${num(kg)} kg`}:null}
+ const n=parseInt(v,10);return n>0?{num:n,txt:`${n} ${tipo==="minutos"?"min":"reps"}`}:null;
+}
+const bmMelhor=(tipo,a,b)=>tipo==="tempo"?a<b:a>b;
+/* registros de um atleta agrupados por benchmark, do mais antigo para o mais recente */
+function bmPorBench(who){
+ const g={};Object.values((state.bm&&state.bm.regs)||{}).filter(r=>r&&r.who===who).forEach(r=>{(g[r.b]=g[r.b]||[]).push(r)});
+ Object.values(g).forEach(l=>l.sort((a,b)=>a.data.localeCompare(b.data)||String(a.id).localeCompare(String(b.id))));
+ return g;
+}
+const semanasDesde=d=>Math.floor((Date.now()-new Date(d+"T12:00:00"))/(7*864e5));
+const haSem=d=>{const n=semanasDesde(d);return n<=0?"nesta semana":n===1?"há 1 semana":`há ${n} semanas`};
+const dataBR=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR");
+/* minigráfico da evolução: para cima é sempre melhor (no tempo, o eixo é invertido) */
+function sparkBm(l,tipo){
+ if(l.length<2)return "";
+ const v=l.map(r=>tipo==="tempo"?-r.num:r.num),mn=Math.min(...v),mx=Math.max(...v),W=90,H=26;
+ const pts=v.map((x,i)=>`${Math.round(i/(v.length-1)*W)},${Math.round(H-2-(mx===mn?.5:(x-mn)/(mx-mn))*(H-4))}`).join(" ");
+ return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true" style="vertical-align:middle"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+function vBench(v){
+ if(!state.bm||!state.bm.ok){v.innerHTML=`<h2 class="sec">Benchmarks</h2><p class="lead">Carregando…</p>`;carregarBench();return}
+ if(!KB&&!state.kbErro){conhecimento().then(()=>{if(state.tab==="benchmarks")render()}).catch(()=>{state.kbErro=true})}
+ const who=state.bmWho||(state.eu==="pace"?"pace":"power"),lista=benchLista(who),g=bmPorBench(who),sel=state.bmSel||"";
+ const nomeDe=id=>{const x=lista.find(y=>y[0]===id);if(x)return x[1];const r=(g[id]||[])[0];return r?r.nome:id};
+ const grupos=[...new Set(lista.map(x=>x[3]))];
+ const feitos=Object.keys(g).sort((a,b)=>{const ua=g[a][g[a].length-1].data,ub=g[b][g[b].length-1].data;return ub.localeCompare(ua)});
+ const retestar=feitos.filter(id=>semanasDesde(g[id][g[id].length-1].data)>=8);
+ const inp=`style="display:block;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);width:100%"`;
+ v.innerHTML=`<div class="tool"><div><h2 class="sec">Benchmarks</h2><p class="lead">Resultados dos testes de ${esc(who==="power"?NP():NA())} com histórico e evolução. A IA usa estes resultados para saber o que melhorou e quando retestar (a cada 6 a 8 semanas).</p></div>
+  <div class="filters" style="margin:0"><button data-act="bm-who" data-who="power" aria-pressed="${who==="power"}">${esc(NP())}</button><button data-act="bm-who" data-who="pace" aria-pressed="${who==="pace"}">${esc(NA())}</button></div></div>
+ <div class="grid">
+  <div class="panel"><h3>Registrar resultado</h3>
+   <div class="form">
+    <label>Teste<select id="bm-b" ${inp}>${grupos.map(gr=>`<optgroup label="${esc(gr)}">${lista.filter(x=>x[3]===gr).map(([id,n,tp])=>`<option value="${esc(id)}" ${id===sel?"selected":""}>${esc(n)} · ${esc(BM_TIPOS[tp].split(" (")[0].toLowerCase())}</option>`).join("")}</optgroup>`).join("")}<option value="outro" ${sel==="outro"?"selected":""}>Outro teste…</option></select></label>
+    <label>Resultado<input id="bm-v" placeholder="4:30 · 12+5 · 80 x 5 · 15" ${inp}></label>
+    <label>Escala<select id="bm-e" ${inp}><option>Rx</option><option>Escalado</option></select></label>
+    <label>Data<input id="bm-d" type="date" value="${isoLocal(new Date())}" ${inp}></label>
+    <label>Observação<input id="bm-o" placeholder="ex.: barra com elástico, colete de 6 kg" ${inp}></label>
+   </div>
+   <details style="margin-top:8px"><summary class="lbl" style="cursor:pointer">Só para "Outro teste"</summary>
+    <div class="form"><label>Nome do teste<input id="bm-n" placeholder="ex.: 2 km de remo" ${inp}></label>
+    <label>Tipo<select id="bm-t" ${inp}>${Object.entries(BM_TIPOS).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join("")}</select></label></div></details>
+   <p class="sub" style="margin-top:8px">Tempo: m:ss. AMRAP: voltas + reps (12+5). Carga: kg, ou kg × reps (80 x 5), que vira 1RM estimado. Repetições ou minutos: só o número.</p>
+   <div class="actions"><button class="btn sm" data-act="bm-add">Salvar resultado</button></div><div class="upl" id="upl-bm"></div></div>
+  <div class="panel"><h3>Para retestar</h3>
+   ${retestar.length?`<p class="sub">Último teste há 8 semanas ou mais.</p>${retestar.map(id=>`<div class="row"><span>${esc(nomeDe(id))}</span><span class="mt">há ${semanasDesde(g[id][g[id].length-1].data)} semanas</span></div>`).join("")}`
+    :`<p class="sub">${feitos.length?"Nenhum teste atrasado. Bom trabalho.":"Nenhum resultado ainda. Comece por 1 ou 2 testes desta lista e repita a cada 6 a 8 semanas."}</p>`}</div>
+  <div class="panel wide"><h3>Evolução</h3>
+   ${feitos.length?`<div class="tbl"><table class="rtab"><thead><tr><th>Teste</th><th>Melhor</th><th>Último</th><th>Evolução</th><th></th></tr></thead><tbody>
+   ${feitos.map(id=>{const l=g[id],tp=l[l.length-1].tipo,ult=l[l.length-1],ant=l[l.length-2];
+     const best=l.reduce((a,r)=>bmMelhor(tp,r.num,a.num)?r:a,l[0]),mudou=ant&&ult.num!==ant.num,melhorou=ant&&bmMelhor(tp,ult.num,ant.num);
+     return `<tr><td>${esc(nomeDe(id))}<br><span class="mt" style="font-size:12px">${l.length} ${l.length>1?"registros":"registro"}</span></td>
+      <td><b>${esc(best.txt)}</b>${best.escala==="Escalado"?` <span class="mt">(esc.)</span>`:""}<br><span class="mt" style="font-size:12px">${esc(dataBR(best.data))}</span></td>
+      <td>${esc(ult.txt)}<br><span class="mt" style="font-size:12px">${esc(dataBR(ult.data))}</span></td>
+      <td>${sparkBm(l,tp)} ${ant?`<span class="dl ${melhorou?"up":mudou?"down":""}">${melhorou?"▲ melhorou":mudou?"▼ caiu":"= igual"}</span>`:`<span class="mt">1º teste</span>`}</td>
+      <td><details><summary class="link" style="cursor:pointer">histórico</summary>${l.slice().reverse().map(r=>`<div class="row" style="font-size:13px"><span>${esc(dataBR(r.data))} · ${esc(r.txt)} ${esc(r.escala||"")}${r.obs?` · ${esc(r.obs)}`:""}</span><button class="link" style="color:var(--muted)" data-act="bm-del" data-id="${esc(r.id)}">remover</button></div>`).join("")}</details></td></tr>`}).join("")}
+   </tbody></table></div>`:`<div class="empty">Ainda não há resultados de ${esc(who==="power"?NP():NA())}.</div>`}</div>
+ </div>`;
+}
+/* resumo para a IA: melhor, último e quando testou cada benchmark; o que está atrasado para retestar */
+function benchIA(who){
+ if(!state.bm||!state.bm.ok)return "";
+ const g=bmPorBench(who),ids=Object.keys(g);if(!ids.length)return `BENCHMARKS do "${who}": nenhum resultado registrado ainda. Inclua 1 teste (benchmark ou teste de corrida ou força da biblioteca) a cada 6 a 8 semanas, no lugar de uma sessão parecida.`;
+ const lin=ids.map(id=>{const l=g[id],tp=l[l.length-1].tipo,ult=l[l.length-1],best=l.reduce((a,r)=>bmMelhor(tp,r.num,a.num)?r:a,l[0]),ant=l[l.length-2];
+  return `${ult.nome}: melhor ${best.txt}${best.escala==="Escalado"?" (escalado)":""} em ${dataBR(best.data)}; último ${ult.txt} ${haSem(ult.data)}${ant?` (${bmMelhor(tp,ult.num,ant.num)?"melhorou":ult.num===ant.num?"igual":"caiu"} em relação ao anterior)`:""}`});
+ const atras=ids.filter(id=>semanasDesde(g[id][g[id].length-1].data)>=8).map(id=>g[id][0].nome);
+ return `BENCHMARKS do "${who}" (resultados reais dos testes): ${lin.join("; ")}.${atras.length?` Atrasados para retestar (8 semanas ou mais): ${atras.join(", ")}; programe um deles nesta semana, num dia sem outra sessão forte do mesmo tipo.`:""} Use as cargas de 1RM para sugerir kg concretos.`;
+}
 /* ===== Modo treino: um bloco por vez em tela cheia, com rounds, descanso, EMOM e AMRAP cronometrados ===== */
 const T={s:null,tick:null,wake:null,ac:null};
 function comecarBtn(who,d,s){
@@ -3282,7 +3381,8 @@ REPERTÓRIO (use bastante variedade: não repita mais de um terço dos acessóri
 DIAS COM CORRIDA (segunda a sábado): a opção "a" é o treino de INFERIORES pesado (principal de joelho ou de quadril, alternando entre os dias de corrida da semana, mais pliometria, unilaterais e blindagem), concentrando o estresse das pernas no mesmo dia da corrida para os dias sem corrida servirem de recuperação. Na "desc", oriente: se a corrida for intervalado, tempo run ou longão, fazer a musculação depois, com pelo menos 6 h de intervalo (outro turno); se a corrida for leve (Z1 a Z2), a musculação pode vir antes. A opção "b" é a alternativa de inferiores no espaço de crosstraining (kettlebell, halteres, caixa e peso do corpo: unilaterais, pliometria, swings e carries), também forte. Em dia de longão muito longo, reduza um pouco o volume do principal, sem sair da faixa de tempo.
 DIAS SEM CORRIDA (segunda a sábado): sem pernas pesadas (no máximo glúteo médio, adutores, tibial e core leves). A opção "a" é SUPERIORES + blindagem leve (+ core se for dia de core); a opção "b" é funcional no espaço de crosstraining, com condicionamento de baixo impacto (remo, bike, kettlebell), sem saltos. NUNCA programe inferiores pesados na véspera de intervalado, tempo run ou longão.
 CORE (encaixe, não rotina): bloco de core em 3 a 4 dias da semana, NUNCA em todos. Nos demais dias, nada de bloco de core: use o tempo em força, acessórios ou blindagem. Prefira dias alternados (evite core em 3 dias seguidos) e varie o foco entre os dias (antirrotação, anti-extensão, anti-flexão lateral, flexão de quadril e carries), sem repetir o mesmo exercício de core na semana. As opções "a" e "b" do mesmo dia seguem a mesma regra (as duas com core ou as duas sem), para a semana ficar com 3 a 4 dias de core qualquer que seja a escolha.
-De segunda a sábado, as duas opções são TREINOS FORTES, de esforço 7 a 8 (ajustado pela fase do bloco), com cargas desafiadoras e 60 a 70 min REAIS pelo KPI: não encha o treino com alongamento ou caminhada para completar o tempo, o volume vem de séries de trabalho e de mais exercícios do repertório. Domingo: regenerativo de 40 a 50 min reais, com "a" musculação leve e "b" funcional leve com mobilidade (esforço 3 a 4).`
+PREFERÊNCIA DELA: ela GOSTA de musculação de inferiores e de superiores e pede DIVERSIDADE. Alterne o foco entre as semanas (inferiores: quadríceps, glúteo, posterior, unilateral, máquinas; superiores: costas e bíceps, peito, ombro e tríceps, ombros completos, tronco completo, braços, postura) e os métodos (superséries, bi-sets, drop-set no último set de isolados, rest-pause, cluster, tempo e pausa, circuito de máquinas), sem repetir o mesmo foco no mesmo dia da semana seguinte. Use os treinos de referência dela da biblioteca como modelo.
+De segunda a sábado, as duas opções são TREINOS FORTES, de esforço 7 a 8 (ajustado pela fase do bloco), com cargas desafiadoras e NO MÍNIMO 60 (até 70) min REAIS pelo KPI: não encha o treino com alongamento ou caminhada para completar o tempo, o volume vem de séries de trabalho e de mais exercícios do repertório. Domingo: regenerativo de 40 a 50 min reais, com "a" musculação leve e "b" funcional leve com mobilidade (esforço 3 a 4).`
 };
 /* periodização da força da pace em blocos de 4 semanas, pelo número da semana */
 const numSemana=w=>parseInt(((w&&w.nome)||"").replace(/\D/g,""))||1;
@@ -3307,6 +3407,7 @@ function promptBase(who){
 Paces da pace por zona: ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informado"}`).join(", ")}.
 Evite alta intensidade no mesmo dia em que o outro atleta tem treino forte, quando possível.
 ${who==="pace"?faseBloco(numSemana(state.week)):hyroxIA()}
+${benchIA(who)}
 ${KPI_SPEC}
 ${baseTreino(who)}
 ${desempenhoIA(who)}
@@ -3438,7 +3539,7 @@ function memoriaIA(who){
 async function contextoEvolucao(soDe){
  try{
   if(!state.hist&&!state.histLoading)await loadHist();
-  await conhecimento().catch(()=>{});
+  await Promise.all([conhecimento().catch(()=>{}),carregarBench(true).catch(()=>{})]);
   if(!state.memoria){const m=await load("aprendizados/v2");state.memoria={power:(m&&m.power)||[],pace:(m&&m.pace)||[]}}
   /* dados do relógio (forma, fadiga, HRV, sono) entram na evolução quando o intervals.icu está ligado */
   await Promise.all(["power","pace"].filter(w=>(!soDe||w===soDe)&&state.ivl.on[w]&&!(state.ivl.bem[w]||[]).length).map(w=>syncGarmin(w,false).catch(()=>{})));
@@ -3585,7 +3686,7 @@ function redoBox(d,slot){
   ${r.err?`<p class="redo-err">${esc(r.err)}</p>`:""}</div>`;
 }
 async function redoGo(){
- const r=state.redo;if(!r)return;await conhecimento().catch(()=>{});const el=document.getElementById("redo-txt");r.pedido=el?el.value.trim():r.pedido;
+ const r=state.redo;if(!r)return;await Promise.all([conhecimento().catch(()=>{}),carregarBench(true).catch(()=>{})]);const el=document.getElementById("redo-txt");r.pedido=el?el.value.trim():r.pedido;
  const who=r.slot==="power"?"power":"pace",day=state.week.dias[r.d];
  const atual=r.slot==="power"?day.power:day.pace[r.slot];
  const ctx=who==="power"?{dia:DIAS[r.d],treino_do_pace_no_dia:day.pace.corrida?`corrida: ${day.pace.corrida.titulo}`:day.pace.a.titulo}
@@ -3671,6 +3772,8 @@ Paces da pace por zona: ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informa
 Regras: evite alta intensidade dos dois no mesmo dia quando possível; meta perto de 80% do trabalho aeróbico em Z1–Z2; progrida a carga do power em até 10%.
 ${KPI_SPEC}
 ${baseTreino()}
+${benchIA("power")}
+${benchIA("pace")}
 
 Corridas da planilha para a próxima semana:
 ${runs.length?runs.join("\n"):"Nenhuma informada: use corrida = null em todos os dias."}
@@ -4245,7 +4348,7 @@ function cardLib(t,slot){
    <h3>${esc(nm(t.titulo))}</h3>${descP(t)}${ref&&t.fonte?`<p class="lead" style="font-size:12px;margin:4px 0 0">Base: ${esc(t.fonte)}</p>`:""}
    <details><summary>Ver treino</summary>${blocos(t,false)}${t.nota?`<p class="lead" style="font-size:13px">${esc(t.nota)}</p>`:""}</details></div>
    <div class="apply">${slot}<select data-role="slot" aria-label="Para quem"><option value="power">${esc(NP())}</option><option value="a">${esc(NA())}: opção 1</option><option value="b">${esc(NA())}: opção 2</option></select>
-   <button class="btn sm" data-act="aplicar" data-id="${esc(t.id)}">Usar na semana</button>${ref?"":`<button class="link" data-act="del-lib" data-id="${esc(t.id)}" style="margin-left:auto;color:${state.delConfirm===t.id?"var(--z5)":"var(--muted)"}">${state.delConfirm===t.id?"Confirmar exclusão":"Excluir"}</button>`}</div></article>`;
+   <button class="btn sm" data-act="aplicar" data-id="${esc(t.id)}">Usar na semana</button>${t.benchmark?`<button class="btn sm ghost" data-act="bm-ir" data-id="${esc(t.id)}">Registrar resultado</button>`:""}${ref?"":`<button class="link" data-act="del-lib" data-id="${esc(t.id)}" style="margin-left:auto;color:${state.delConfirm===t.id?"var(--z5)":"var(--muted)"}">${state.delConfirm===t.id?"Confirmar exclusão":"Excluir"}</button>`}</div></article>`;
 }
 function vBib(v){
  if(!KB&&!state.kbErro)conhecimento().then(()=>{if(state.tab==="biblioteca")render()}).catch(()=>{state.kbErro=true;if(state.tab==="biblioteca")render()});
@@ -4383,6 +4486,21 @@ view.addEventListener("click",e=>{
   if(state.redo&&state.redo.ctl)state.redo.ctl.abort();state.editing=null;
   state.redo={d,slot,pedido:t.dataset.tipo==="leve"?"Prontidão baixa hoje: versão mais leve do mesmo treino, com cerca de 30% menos volume, esforço máximo 6/10 e a mesma duração ou menos.":"Prontidão baixa hoje: troque por mobilidade e aeróbico leve em Z1–Z2, de 30 a 40 minutos, com esforço máximo 4/10.",draft:null,loading:false,err:""};
   render();redoGo();aviso("Montando a versão ajustada. Ela aparece no cartão do treino para você conferir.");return}
+ /* Benchmarks: atleta, registrar, remover e atalho a partir da Biblioteca */
+ if(act==="bm-who"){state.bmWho=t.dataset.who;state.bmSel="";render();return}
+ if(act==="bm-ir"){const r=KB&&(KB.treinos||[]).find(x=>x.id===t.dataset.id);state.bmSel=t.dataset.id;state.bmWho=r&&r.para==="pace"?"pace":"power";state.tab="benchmarks";render();scrollTo(0,0);return}
+ if(act==="bm-add"){
+  const who=state.bmWho||(state.eu==="pace"?"pace":"power"),b=document.getElementById("bm-b").value,val=document.getElementById("bm-v").value;
+  let nome,tipo;
+  if(b==="outro"){nome=document.getElementById("bm-n").value.trim();tipo=document.getElementById("bm-t").value;if(!nome){say("upl-bm","Escreva o nome do teste em \"Só para Outro teste\".");return}}
+  else{const x=benchLista(who).find(y=>y[0]===b);if(!x){say("upl-bm","Escolha um teste da lista.");return}nome=x[1];tipo=x[2]}
+  const lido=lerBench(tipo,val);if(!lido){say("upl-bm",`Resultado não reconhecido. Formato: ${BM_TIPOS[tipo]}.`);return}
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const reg={id,b:b==="outro"?"x-"+normPt(nome).trim().replace(/ /g,"-"):b,nome,tipo,who,num:lido.num,txt:lido.txt,escala:document.getElementById("bm-e").value,data:document.getElementById("bm-d").value||isoLocal(new Date()),obs:document.getElementById("bm-o").value.trim()};
+  const ant=bmPorBench(who)[reg.b]||[],best=ant.length?ant.reduce((a,r)=>bmMelhor(tipo,r.num,a.num)?r:a,ant[0]):null;
+  state.bm.regs[id]=reg;state.bmSel=reg.b;mergeNow(P_BM,{regs:{[id]:reg}},state.bm);render();
+  aviso(best&&bmMelhor(tipo,reg.num,best.num)?`Novo recorde em ${nome}: ${reg.txt} 🎉`:"Resultado salvo ✓");return}
+ if(act==="bm-del"){if(!confirm("Remover este resultado?"))return;const id=t.dataset.id;delete state.bm.regs[id];mergeNow(P_BM,{regs:{[id]:null}},state.bm);render();return}
  /* HYROX: marcas e simulados */
  if(act==="hx-add"){const est=document.getElementById("hx-est").value,tempo=document.getElementById("hx-tempo").value.trim(),data=document.getElementById("hx-data").value||isoLocal(new Date());
   if(!secOf(tempo)){say("upl-hx","Escreva o tempo no formato m:ss (ex.: 4:30).");return}
