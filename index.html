@@ -379,7 +379,7 @@ svg text{font-family:var(--f);fill:var(--muted);font-size:12px}
 .row b{font-stretch:80%}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
 .form label{font-size:var(--fs-sm);color:var(--muted);display:flex;flex-direction:column;gap:4px}
-.form input{width:100%;border:1px solid var(--line);background:var(--surface-2);border-radius:var(--r-sm);padding:7px 9px}
+.form input,.form select{width:100%;border:1px solid var(--line);background:var(--surface-2);border-radius:var(--r-sm);padding:7px 9px;color:var(--ink)}
 
 /* Nutrição & Diário de Adesão */
 .diet-tabs{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px;margin-bottom:18px}
@@ -923,6 +923,26 @@ button.pg-w{cursor:pointer} button.pg-w:disabled{cursor:default}
 [data-visual="marinho"] .pg-hero .pg-l,[data-visual="marinho"] .pg-hero .pg-s,[data-visual="marinho"] .pg-hero .pg-v small,[data-visual="marinho"] .pg-hero .pg-v.pg-vazio{color:var(--muted)}
 [data-visual="marinho"] .pg-prog i{background:var(--ink)}
 [data-visual="marinho"] .botnav button[aria-current="page"] svg{stroke:var(--ink)}[data-visual="marinho"] .botnav button[aria-current="page"] circle{fill:var(--ink)}
+/* outras abas: a cor fica só no nome de cada um, no "feito" e nos alertas; molduras, títulos e destaques ficam neutros */
+:root[data-visual="marinho"] :focus-visible{outline-color:var(--ink)}
+[data-visual="marinho"] .race .n{color:var(--ink);background:var(--surface-2)}
+[data-visual="marinho"] .meal .time,[data-visual="marinho"] .meal .time.po{color:var(--ink)}
+[data-visual="marinho"] .coach.pace,[data-visual="marinho"] .coach.power,[data-visual="marinho"] .redo-box.pace,[data-visual="marinho"] .redo-box.power{border-color:var(--line);box-shadow:none}
+[data-visual="marinho"] .aval.pace,[data-visual="marinho"] .aval.power,[data-visual="marinho"] .rsec.pace,[data-visual="marinho"] .rsec.power{border-top-color:var(--line)}
+[data-visual="marinho"] .diet-meta.po,[data-visual="marinho"] .diet-meta.pa,[data-visual="marinho"] .prot-dia{border-left-color:var(--line)}
+[data-visual="marinho"] .diet-tabs button.po[aria-pressed="true"],[data-visual="marinho"] .diet-tabs button.pa[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+[data-visual="marinho"] .macro-pill.po,[data-visual="marinho"] .macro-pill.pa{background:var(--surface-2);color:var(--ink)}
+[data-visual="marinho"] .rot-item b{color:var(--muted)}[data-visual="marinho"] .rot-item.hoje{border-color:var(--ink);background:var(--surface-2)}
+[data-visual="marinho"] .rounds{color:var(--ink);background:var(--surface-2)}
+[data-visual="marinho"] .edit-btn.ai,[data-visual="marinho"] .menu-pop button.ai,[data-visual="marinho"] .sheet-item[aria-current="page"] b{color:var(--ink)}
+[data-visual="marinho"] .edit-btn.ai{border-color:var(--line)}
+[data-visual="marinho"] .link{color:var(--ink)}
+[data-visual="marinho"] .seg button[aria-pressed="true"]{color:var(--ink)}
+[data-visual="marinho"] .src{border-color:var(--line);color:var(--muted);background:var(--surface-2)}
+[data-visual="marinho"] .kpi{border-color:var(--line);background:var(--surface-2);color:var(--ink)}
+[data-visual="marinho"] .real{border-color:var(--line);background:var(--surface-2)}[data-visual="marinho"] .real .t{color:var(--ink)}
+[data-visual="marinho"] .exec-dicas span{color:var(--ink);background:var(--surface-2)}
+[data-visual="marinho"] .sug{color:var(--muted)}
 </style>
 </head>
 <body>
