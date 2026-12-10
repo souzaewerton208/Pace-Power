@@ -3308,7 +3308,7 @@ Paces da pace por zona: ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informa
 Evite alta intensidade no mesmo dia em que o outro atleta tem treino forte, quando possível.
 ${who==="pace"?faseBloco(numSemana(state.week)):hyroxIA()}
 ${KPI_SPEC}
-${BASE_TREINO}
+${baseTreino(who)}
 ${desempenhoIA(who)}
 ${evolucaoIA(who)}
 ${memoriaIA(who)}
@@ -3390,6 +3390,30 @@ CROSSFIT / CONDICIONAMENTO
 - Levantamentos olímpicos e ginástica técnica no começo da sessão, com volume baixo e descanso completo.
 RECUPERAÇÃO
 - Domingo regenerativo; sono curto (<7 h) ou dor muscular alta: reduzir intensidade do dia seguinte. Mobilidade e Z1 são recuperação ativa.`;
+/* ===== Biblioteca de referência (/conhecimento.json): fontes (livros de educação física e ciência do treino, regulamentos),
+   princípios por tema e treinos-modelo de HYROX, CrossFit, força e corrida. É a memória fixa do treinador:
+   entra em todo pedido à IA e aparece na aba Biblioteca. Se não carregar, vale a BASE_TREINO acima. */
+let KB=null,kbCarregando=null;
+function conhecimento(){
+ if(KB)return Promise.resolve(KB);
+ if(!kbCarregando)kbCarregando=fetch("/conhecimento.json").then(r=>{if(!r.ok)throw new Error("conhecimento "+r.status);return r.json()})
+  .then(j=>{(j.treinos||[]).forEach(t=>{t.ref=true;okS(t)});KB=j;return j}).catch(e=>{kbCarregando=null;throw e});
+ return kbCarregando;
+}
+const kbPara=(x,who)=>!who||!x.para||x.para==="ambos"||x.para===who;
+function baseTreino(who){
+ if(!KB||!Array.isArray(KB.temas))return BASE_TREINO;
+ const fonte=id=>{const f=(KB.fontes||[]).find(x=>x.id===id);return f?f.curto||f.titulo:id};
+ const temas=KB.temas.filter(t=>kbPara(t,who)).map(t=>`${t.titulo.toUpperCase()} (fontes: ${(t.fontes||[]).map(fonte).join("; ")})\n${t.regras.map(r=>"- "+r).join("\n")}`);
+ return `BASE DE CONHECIMENTO (versão ${KB.versao}: resumo, com palavras próprias, dos livros de educação física e ciência do treino e dos regulamentos de HYROX e CrossFit; siga estes princípios ao programar):\n${temas.join("\n")}\n${refTreinosIA(who)}`;
+}
+/* treinos-modelo para a IA: os do atleta, uma linha por treino, girando a cada semana para variar o que ela vê */
+function refTreinosIA(who){
+ const l=(KB.treinos||[]).filter(t=>kbPara(t,who));if(!l.length)return "";
+ const ini=(numSemana(state.week)*7)%l.length,rot=[...l.slice(ini),...l.slice(0,ini)];
+ let out="";for(const t of rot){const line=`- ${t.titulo} [${t.categoria}${t.benchmark?", benchmark":""}]: `+(t.blocos||[]).map(b=>b.nome+": "+(b.itens||[]).map(i=>typeof i==="string"?i:i.t).join("; ")).join(" | ")+"\n";if(out.length+line.length>7000)break;out+=line}
+ return `TREINOS DE REFERÊNCIA DA BASE (modelos: adapte estímulo, escala, carga e tempo ao atleta e à fase; benchmarks servem de teste a cada 6 a 8 semanas, com o resultado registrado):\n${out}`;
+}
 const VARIEDADE_SPEC=`VARIEDADE (obrigatório, os atletas pediram treinos mais diversificados): 1) nos acessórios, fortalecimento, core, pliometria e condicionamento, pelo menos METADE dos exercícios de cada atleta deve ser NOVA, ou seja, fora da lista EXERCÍCIOS JÁ USADOS; nenhum exercício marcado com * pode aparecer em mais de um dia da semana nova, e nenhum exercício que já apareceu em 3 semanas pode voltar agora. 2) Os levantamentos principais podem se manter dentro do bloco de 4 semanas para a carga progredir; no bloco seguinte, troque a variação (ex.: agachamento livre → frontal → búlgaro pesado). 3) Varie o aquecimento e os estímulos (força, potência, resistência muscular, engine, simulação de Hyrox) e os formatos (por séries, superséries, circuito, EMOM, AMRAP, for time, escada, intervalado, chipper), sem repetir no mesmo dia da semana o formato usado na semana atual. 4) Para trocar, use o repertório do perfil e equivalentes seguros do mesmo padrão de movimento (agachar, dobrar o quadril, empurrar, puxar, carregar, unilateral, antirrotação), sempre respeitando o que é proibido para cada atleta. 5) A biblioteca do treinador é referência: pode usar um treino dela, mas não a mesma sessão em semanas seguidas, e troque parte dos acessórios para variar.`;
 /* quanto da semana nova é novidade em relação à semana atual (0 a 100) */
 function pctNovos(nova,who){const a=exerciciosDe(nova,who),b=exerciciosDe(state.week,who);if(!a.size)return null;let n=0;a.forEach(x=>{if(!b.has(x))n++});return Math.round(n/a.size*100)}
@@ -3403,6 +3427,7 @@ function memoriaIA(who){
 async function contextoEvolucao(soDe){
  try{
   if(!state.hist&&!state.histLoading)await loadHist();
+  await conhecimento().catch(()=>{});
   if(!state.memoria){const m=await load("aprendizados/v2");state.memoria={power:(m&&m.power)||[],pace:(m&&m.pace)||[]}}
   /* dados do relógio (forma, fadiga, HRV, sono) entram na evolução quando o intervals.icu está ligado */
   await Promise.all(["power","pace"].filter(w=>(!soDe||w===soDe)&&state.ivl.on[w]&&!(state.ivl.bem[w]||[]).length).map(w=>syncGarmin(w,false).catch(()=>{})));
@@ -3549,7 +3574,7 @@ function redoBox(d,slot){
   ${r.err?`<p class="redo-err">${esc(r.err)}</p>`:""}</div>`;
 }
 async function redoGo(){
- const r=state.redo;if(!r)return;const el=document.getElementById("redo-txt");r.pedido=el?el.value.trim():r.pedido;
+ const r=state.redo;if(!r)return;await conhecimento().catch(()=>{});const el=document.getElementById("redo-txt");r.pedido=el?el.value.trim():r.pedido;
  const who=r.slot==="power"?"power":"pace",day=state.week.dias[r.d];
  const atual=r.slot==="power"?day.power:day.pace[r.slot];
  const ctx=who==="power"?{dia:DIAS[r.d],treino_do_pace_no_dia:day.pace.corrida?`corrida: ${day.pace.corrida.titulo}`:day.pace.a.titulo}
@@ -3634,7 +3659,7 @@ ${faseBloco(n)}
 Paces da pace por zona: ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informado"}`).join(", ")}.
 Regras: evite alta intensidade dos dois no mesmo dia quando possível; meta perto de 80% do trabalho aeróbico em Z1–Z2; progrida a carga do power em até 10%.
 ${KPI_SPEC}
-${BASE_TREINO}
+${baseTreino()}
 
 Corridas da planilha para a próxima semana:
 ${runs.length?runs.join("\n"):"Nenhuma informada: use corrida = null em todos os dias."}
@@ -4202,21 +4227,36 @@ function applyDiet(d){if(!d||!Array.isArray(d.refeicoes)||!d.refeicoes.length)re
 
 /* Biblioteca de treinos (inicia vazia para importação limpa) */
 const CATS=["Todos","Cross","Musculação","Hyrox","Funcional","Corrida","Mobilidade"];
+function cardLib(t,slot){
+ const ref=!!t.ref;
+ return `<article class="card">${zstripe(t.zonas)}<div class="ci">
+   <div class="tags"><span class="tag">${esc(t.categoria||"Treino")}</span>${t.benchmark?`<span class="tag">benchmark</span>`:""}${t.para!=="pace"?`<span class="tag po">${esc(NP())}</span>`:""}${t.para!=="power"?`<span class="tag pa">${esc(NA())}</span>`:""}${+t.min?`<span class="tag">${+t.min} min</span>`:""}</div>
+   <h3>${esc(nm(t.titulo))}</h3>${descP(t)}${ref&&t.fonte?`<p class="lead" style="font-size:12px;margin:4px 0 0">Base: ${esc(t.fonte)}</p>`:""}
+   <details><summary>Ver treino</summary>${blocos(t,false)}${t.nota?`<p class="lead" style="font-size:13px">${esc(t.nota)}</p>`:""}</details></div>
+   <div class="apply">${slot}<select data-role="slot" aria-label="Para quem"><option value="power">${esc(NP())}</option><option value="a">${esc(NA())}: opção 1</option><option value="b">${esc(NA())}: opção 2</option></select>
+   <button class="btn sm" data-act="aplicar" data-id="${esc(t.id)}">Usar na semana</button>${ref?"":`<button class="link" data-act="del-lib" data-id="${esc(t.id)}" style="margin-left:auto;color:${state.delConfirm===t.id?"var(--z5)":"var(--muted)"}">${state.delConfirm===t.id?"Confirmar exclusão":"Excluir"}</button>`}</div></article>`;
+}
 function vBib(v){
- const f=state.libFilter,list=state.lib.filter(t=>f==="Todos"||t.categoria===f);
+ if(!KB&&!state.kbErro)conhecimento().then(()=>{if(state.tab==="biblioteca")render()}).catch(()=>{state.kbErro=true;if(state.tab==="biblioteca")render()});
+ const f=state.libFilter,ok=t=>f==="Todos"||t.categoria===f,list=state.lib.filter(ok);
+ const refs=KB?(KB.treinos||[]).filter(ok):[];
  const slot=`<select data-role="dia" aria-label="Dia">${DIAS.map((x,i)=>`<option value="${i}" ${i===state.dia?"selected":""}>${x}</option>`).join("")}</select>`;
- v.innerHTML=`<div class="tool"><div><h2 class="sec">Biblioteca</h2><p class="lead">Treinos escritos pelo treinador. O Gemini organiza cada arquivo em treinos separados, com descrição dos movimentos, e passa a usá-los ao montar as próximas semanas.</p></div>
+ v.innerHTML=`<div class="tool"><div><h2 class="sec">Biblioteca</h2><p class="lead">Treinos escritos pelo treinador e a biblioteca de referência do app. O Gemini usa as duas ao montar as próximas semanas.</p></div>
   <button class="btn sm" data-act="imp-lib">Enviar arquivo de treinos</button></div>
  <details style="margin-bottom:14px"><summary class="lbl" style="cursor:pointer">Ou colar o texto dos treinos</summary><textarea class="paste" id="paste-lib" placeholder="Cole aqui um ou vários treinos, do jeito que estão escritos."></textarea><div class="actions"><button class="btn sm" data-act="paste-lib">Organizar treinos colados</button></div></details>
  <div class="upl" id="upl-lib"></div>
- <div class="filters">${CATS.map(c=>`<button data-cat="${c}" aria-pressed="${c===f}">${c}${c==="Todos"?` (${state.lib.length})`:""}</button>`).join("")}</div>
- ${list.length?`<div class="lib">${list.map(t=>`<article class="card">${zstripe(t.zonas)}<div class="ci">
-   <div class="tags"><span class="tag">${esc(t.categoria||"Treino")}</span>${t.para!=="pace"?`<span class="tag po">${esc(NP())}</span>`:""}${t.para!=="power"?`<span class="tag pa">${esc(NA())}</span>`:""}${+t.min?`<span class="tag">${+t.min} min</span>`:""}</div>
-   <h3>${esc(nm(t.titulo))}</h3>${descP(t)}
-   <details><summary>Ver treino</summary>${blocos(t,false)}</details></div>
-   <div class="apply">${slot}<select data-role="slot" aria-label="Para quem"><option value="power">${esc(NP())}</option><option value="a">${esc(NA())}: opção 1</option><option value="b">${esc(NA())}: opção 2</option></select>
-   <button class="btn sm" data-act="aplicar" data-id="${esc(t.id)}">Usar na semana</button><button class="link" data-act="del-lib" data-id="${esc(t.id)}" style="margin-left:auto;color:${state.delConfirm===t.id?"var(--z5)":"var(--muted)"}">${state.delConfirm===t.id?"Confirmar exclusão":"Excluir"}</button></div></article>`).join("")}</div>`
- :`<div class="empty">${state.lib.length?"Nenhum treino nesta categoria.":"Nenhum treino na biblioteca ainda. Envie um arquivo (TXT, PDF, Word ou foto) ou cole o texto."}</div>`}`;
+ <div class="filters">${CATS.map(c=>`<button data-cat="${c}" aria-pressed="${c===f}">${c}${c==="Todos"?` (${state.lib.length+(KB?(KB.treinos||[]).length:0)})`:""}</button>`).join("")}</div>
+ <h3 class="lbl" style="margin:10px 0">Do treinador</h3>
+ ${list.length?`<div class="lib">${list.map(t=>cardLib(t,slot)).join("")}</div>`
+ :`<div class="empty">${state.lib.length?"Nenhum treino do treinador nesta categoria.":"Nenhum treino do treinador ainda. Envie um arquivo (TXT, PDF, Word ou foto) ou cole o texto."}</div>`}
+ <h3 class="lbl" style="margin:22px 0 6px">Biblioteca de referência${KB?` (versão ${esc(KB.versao||"")})`:""}</h3>
+ ${!KB?`<div class="empty">${state.kbErro?"Não deu para carregar a biblioteca de referência agora.":"Carregando…"}</div>`
+ :`<p class="lead" style="font-size:13px">Treinos-modelo de HYROX, CrossFit (benchmarks), força e corrida, escritos a partir dos livros e regulamentos listados abaixo. A IA segue estes princípios em toda geração.</p>
+  ${refs.length?`<div class="lib">${refs.map(t=>cardLib(t,slot)).join("")}</div>`:`<div class="empty">Nenhum treino de referência nesta categoria.</div>`}
+  <details style="margin-top:14px"><summary class="lbl" style="cursor:pointer">Fontes e princípios (${(KB.fontes||[]).length} livros e documentos, ${(KB.temas||[]).length} temas)</summary>
+   <ul style="margin:10px 0 0 18px;font-size:13px;line-height:1.5">${(KB.fontes||[]).map(x=>`<li>${esc(x.titulo)}, ${esc(x.autores||"")}${x.edicao?`, ${esc(x.edicao)}`:""}${x.ano?` (${esc(String(x.ano))})`:""}${x.ptbr?`. Em português: ${esc(x.ptbr)}`:""}</li>`).join("")}</ul>
+   ${(KB.temas||[]).map(t=>`<details style="margin-top:8px"><summary style="cursor:pointer">${esc(t.titulo)}</summary><ul style="margin:6px 0 0 18px;font-size:13px;line-height:1.5">${t.regras.map(r=>`<li>${esc(r)}</li>`).join("")}</ul></details>`).join("")}
+  </details>`}`;
 }
 async function importLib(input,nome){
  const id="upl-lib";
@@ -4246,8 +4286,8 @@ async function importLib(input,nome){
 /* biblioteca para a IA; com "who", só os treinos daquele atleta (ou dos dois): pedido menor */
 function libForPrompt(who){const lib=who?state.lib.filter(t=>!t.para||t.para===who||t.para==="ambos"):state.lib;if(!lib.length)return "vazia";let out="";for(const t of lib){const line=`- ${t.titulo} [${t.categoria}, ${t.para}]: `+(t.blocos||[]).map(b=>b.nome+": "+(b.itens||[]).map(i=>typeof i==="string"?i:i.t).join("; ")).join(" | ")+"\n";if(out.length+line.length>14000)break;out+=line}return out}
 function aplicar(id,d,slot){
- const t=state.lib.find(x=>x.id===id);if(!t)return;
- const s={titulo:t.titulo,desc:t.desc||"",tipo:t.tipo||t.categoria||"Treino",min:+t.min||0,rpe:+t.rpe||0,km:+t.km||0,zonas:(t.zonas||[0,0,0,0,0]).slice(0,5),blocos:t.blocos||[],nota:""};
+ const t=state.lib.find(x=>x.id===id)||(KB&&(KB.treinos||[]).find(x=>x.id===id));if(!t)return;
+ const s={titulo:t.titulo,desc:t.desc||"",tipo:t.tipo||t.categoria||"Treino",min:+t.min||0,rpe:+t.rpe||0,km:+t.km||0,zonas:(t.zonas||[0,0,0,0,0]).slice(0,5),blocos:JSON.parse(JSON.stringify(t.blocos||[])),nota:""};
  const day=state.week.dias[d];if(slot==="power")day.power=s;else day.pace[slot]=s;
  if(slot!=="power"){state.log.opt[d]=slot;saveLog({opt:{[d]:slot}})}
  savePlanSlots([[d,slot]]);state.dia=d;state.tab="dia";render();scrollTo(0,0);

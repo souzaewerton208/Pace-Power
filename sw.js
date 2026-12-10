@@ -57,7 +57,8 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   // Firebase, fontes e bibliotecas: cópia guardada na hora e atualização por trás
-  if (CDN.test(req.url)) {
+  // e a biblioteca de referência (/conhecimento.json), do mesmo jeito: abre sem internet e a versão nova chega na próxima abertura
+  if (CDN.test(req.url) || (url.origin === location.origin && url.pathname === "/conhecimento.json")) {
     e.respondWith(
       caches.match(req).then((m) => {
         const rede = fetch(req).then((r) => { if (r.ok || r.type === "opaque") { const c = r.clone(); caches.open(CACHE).then((k) => k.put(req, c)); } return r; }).catch(() => m);
