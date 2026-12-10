@@ -1578,7 +1578,7 @@ function render(){
  const wkList=state.weeks.length>1
   ?`<select class="wk-select" id="wk-switch" aria-label="Selecionar semana">${state.weeks.map(x=>`<option value="${esc(x.id)}" ${x.id===w.id?"selected":""}>${esc(x.nome)}</option>`).join("")}</select>`
   :`<b>${esc(w.nome)}</b>,`;
- document.getElementById("wk").innerHTML=`${syncBadge}${wkList} ${fmt(dt(0))} a ${fmt(dt(w.dias.length-1))}. ${esc(w.fase||"")}`;
+ document.getElementById("wk").innerHTML=`${syncBadge}${wkList} ${fmt(dt(0))} a ${fmt(dt(w.dias.length-1))}. ${esc(faseTxt(w))}`;
  const r=document.getElementById("race");
  if(state.cfg.prova){const days=Math.ceil((new Date(state.cfg.prova+"T08:00:00")-new Date())/864e5);
   r.innerHTML=days>0?`<span class="n">${Math.ceil(days/7)}</span>semanas para o Hyrox Fortaleza`:`<span class="n">0</span>Hyrox Fortaleza`;}
@@ -3397,7 +3397,7 @@ function vNova(v){
   <div class="actions"><button class="btn sm ghost" data-act="paste-week">Carregar semana colada</button></div>
  </details></div>`;
 }
-function prevHTML(w){return `<div class="panel" style="margin-top:16px"><h3>${esc(w.nome)}: ${esc(w.fase||"")}</h3><p class="sub">${esc(nm(w.foco))}</p>${aprendizadosHTML(w.ajustes,w.aprendizados)}
+function prevHTML(w){return `<div class="panel" style="margin-top:16px"><h3>${esc(w.nome)}: ${esc(faseTxt(w))}</h3><p class="sub">${esc(nm(w.foco))}</p>${aprendizadosHTML(w.ajustes,w.aprendizados)}
  ${w.dias.map((x,i)=>`<div class="row"><b>${AB[i]}</b><span style="text-align:right"><span style="color:var(--power)">${esc(nm(x.power.titulo))} (${+x.power.min||0} min)</span><br><span style="color:var(--pace)">${x.pace.corrida?esc(x.pace.corrida.titulo)+` (${+x.pace.corrida.min||0} min) + `:""}${esc(nm(x.pace.a.titulo))} (${+x.pace.a.min||0} min) ou ${esc(nm(x.pace.b.titulo))} (${+x.pace.b.min||0} min)</span></span></div>`).join("")}
  <div class="actions"><button class="btn" id="usar">Usar esta semana</button><button class="btn ghost" id="desc">Descartar</button></div></div>`}
 
@@ -3510,7 +3510,9 @@ const PERFIL={
 FORTALECIMENTO (repertório amplo): em pelo menos 3 dias da semana, inclua um bloco de fortalecimento de 12 a 20 min depois da parte principal, variando os exercícios a cada semana (não repita mais de um terço dos acessórios da semana atual e não use o mesmo acessório em dois dias da mesma semana). Repertório: unilaterais (agachamento búlgaro, step-up com barra, afundo andando com sandbag, terra romeno unilateral, pistol assistido, split squat com pausa); cadeia posterior (nordic curl, hip extension no GHD, good morning, terra romeno, hip thrust, reverse hyper, Jefferson curl leve); costas e pegada (remada pendlay, remada com kettlebell, barra fixa estrita com carga, pendurar na toalha, farmer's carry pesado, subida na corda); ombro e empurrar (strict press, Z-press, handstand push-up estrito, paralela com carga, landmine press); core (sit-up no GHD, L-sit, Pallof press, carry assimétrico, roda abdominal, Copenhagen); blindagem para corrida e Hyrox (panturrilha e sóleo pesados, tibial, adutores, isometria em afundo, sled drag de costas); hipertrofia para manter a musculatura (rosca, tríceps, elevação lateral, face pull, crucifixo).
 CORE (encaixe, não rotina): bloco de core em 3 a 4 dias da semana, NUNCA em todos. Nos demais dias, nada de bloco de core: use o tempo em força, acessórios ou blindagem. Prefira dias alternados (evite core em 3 dias seguidos) e varie o foco entre os dias (antirrotação, anti-extensão, anti-flexão lateral, flexão de quadril e carries), sem repetir o mesmo exercício de core na semana.`,
  pace:`Atleta "pace": corredora que treina na rede de academias Maxforma, uma academia convencional (aparelhos, cabos, polias, halteres, barras comuns, Smith e anilhas) com um espaço de crosstraining, mas SEM barra de LPO. PROIBIDO para ela: levantamentos olímpicos e suas variações (snatch, clean, jerk, power clean, thruster com barra olímpica), sled push/pull, SkiErg, argolas e ginástica de box (muscle-up, kipping, toes to bar) ou qualquer movimento que só dá para fazer num box de Crossfit. As corridas são definidas pelo treinador dela e NÃO podem ser alteradas.
-MÉTODO (força de alto rendimento para corredores, na estrutura da trilha HWPO Strong: principal pesado + acessórios, com progressão de carga): cada sessão de força segue a ordem 1) aquecimento e ativação específicos (8 a 10 min: mobilidade de quadril e tornozelo, ativação de glúteo e tibial); 2) potência e pliometria de baixo volume, antes de cansar (3 a 5 séries de poucas repetições, descanso completo); 3) levantamento PRINCIPAL pesado (1 ou 2 por sessão); 4) acessórios unilaterais e de cadeia posterior; 5) blindagem do corredor: panturrilha e sóleo com carga alta, tibial anterior, adutores, glúteo médio e isometrias de tendão; 6) core antirrotação e anti-extensão, SÓ nos dias de core (regra CORE abaixo).
+MÉTODO (força de alto rendimento para corredores, na estrutura da trilha HWPO Strong: principal pesado + acessórios, com progressão de carga): cada sessão de força segue a ordem 1) aquecimento RÁPIDO de 5 a 7 min, num bloco só com itens por tempo (cerca de 3 min de bike, esteira, remo ou elíptico + 1 a 2 min de mobilidade + 1 a 2 min de ativação de glúteo ou de ombro), NUNCA mais que 7 min; 2) potência e pliometria de baixo volume, antes de cansar, só nos dias de inferiores (3 a 5 séries de poucas repetições, descanso completo); 3) levantamento PRINCIPAL pesado (1 ou 2 por sessão); 4) acessórios unilaterais e de cadeia posterior; 5) blindagem do corredor: panturrilha e sóleo com carga alta, tibial anterior, adutores, glúteo médio e isometrias de tendão; 6) core antirrotação e anti-extensão, SÓ nos dias de core (regra CORE abaixo).
+ESTRUTURA OBRIGATÓRIA de segunda a sábado: depois do aquecimento, PELO MENOS 3 BLOCOS DE FORÇA (exercícios com carga, por séries ou superséries), cada um com nome próprio começando por "Força" (ex.: "Força 1: hack", "Força 2: glúteo e posterior", "Força 3: abdutora e adutora"). Pliometria, core, blindagem, condicionamento e mobilidade NÃO contam como bloco de força. O tempo que antes ia para aquecimento longo vai para séries de trabalho.
+APARELHOS (a Maxforma tem muitos: aproveite): em toda sessão de musculação, pelo menos 2 exercícios em aparelho, variando entre as semanas. Inferiores: leg press 45° (pés altos para glúteo e posterior, pés baixos para quadríceps), leg press unilateral, hack squat, agachamento e afundo no Smith, cadeira extensora, cadeira flexora sentada, mesa flexora, cadeira abdutora (também com tronco à frente para glúteo médio), cadeira adutora, glúteo na máquina (coice), elevação pélvica na máquina ou hip thrust no Smith, abdução e coice no cabo, panturrilha no leg press, em pé e sentada. Superiores: puxada na polia (aberta, fechada e neutra), pulldown com braços estendidos, remada sentada na máquina, remada baixa no cabo, supino na máquina, supino inclinado no Smith, crucifixo e crucifixo invertido no peck deck, desenvolvimento na máquina, elevação lateral na máquina ou na polia, face pull, rosca e tríceps no cabo (barra, corda e unilateral). Ela GOSTA principalmente de glúteo, posterior de coxa, quadríceps, abdutora, costas e ombros: dê destaque a eles, com métodos que ela curte (superséries, drop-set no último set de aparelhos, pausa no pico da contração).
 PERIODIZAÇÃO em blocos de 4 semanas (a fase desta semana vem indicada no pedido): semana 1 acumulação (3 a 4 séries de 8 a 10, esforço 7, 2 a 3 repetições de reserva); semana 2 desenvolvimento (4 séries de 6 a 8, esforço 7 a 8); semana 3 intensificação (4 a 5 séries de 3 a 6, esforço 8 a 9, um pouco mais de pliometria); semana 4 descarga (volume cerca de 40% menor, mesma técnica, esforço 6). Os levantamentos PRINCIPAIS se mantêm durante o bloco para a carga progredir; acessórios e blindagem VARIAM toda semana.
 REPERTÓRIO (use bastante variedade: não repita mais de um terço dos acessórios da semana atual e não use o mesmo acessório em dois dias da mesma semana). Inferiores, joelho: agachamento livre com barra, agachamento frontal com barra comum, agachamento no Smith, hack, leg press unilateral, agachamento búlgaro, afundo reverso com déficit, step-up alto com halteres, split squat com pausa, agachamento cálice com tempo, cadeira extensora unilateral, sissy squat assistido, wall sit com carga. Inferiores, quadril: levantamento terra com barra comum ou trap bar, terra romeno com barra ou halteres, terra romeno unilateral, hip thrust com barra, glute bridge unilateral, good morning, mesa flexora, stiff no Smith, nordic curl assistido, extensão lombar a 45°, pull-through no cabo, kettlebell swing. Panturrilha, pé e tornozelo: panturrilha em pé no Smith, panturrilha sentada pesada (sóleo), panturrilha unilateral com halter, isometria de panturrilha, tibial com anilha ou no banco, caminhada na ponta dos pés com carga. Quadril e adutores: Copenhagen, adutora e abdutora na máquina, abdução no cabo, monster walk, clamshell com carga. Pliometria: pogo jumps, box jump, salto com contramovimento, salto horizontal, saltos laterais, skips, bounding curto, salto unilateral na caixa baixa. Superiores e tronco: supino com halteres, supino inclinado, flexão com carga, remada curvada, remada unilateral com halter, puxada na polia, barra fixa assistida, desenvolvimento com halteres, landmine press, face pull, remada no cabo, Pallof press, dead bug com carga, prancha lateral com abdução, farmer's carry, suitcase carry, roda abdominal, hollow hold, bird dog com carga.
 DIAS COM CORRIDA (segunda a sábado): a opção "a" é o treino de INFERIORES pesado (principal de joelho ou de quadril, alternando entre os dias de corrida da semana, mais pliometria, unilaterais e blindagem), concentrando o estresse das pernas no mesmo dia da corrida para os dias sem corrida servirem de recuperação. Na "desc", oriente: se a corrida for intervalado, tempo run ou longão, fazer a musculação depois, com pelo menos 6 h de intervalo (outro turno); se a corrida for leve (Z1 a Z2), a musculação pode vir antes. A opção "b" é a alternativa de inferiores no espaço de crosstraining (kettlebell, halteres, caixa e peso do corpo: unilaterais, pliometria, swings e carries), também forte. Em dia de longão muito longo, reduza um pouco o volume do principal, sem sair da faixa de tempo.
@@ -3521,10 +3523,19 @@ De segunda a sábado, as duas opções são TREINOS FORTES, de esforço 7 a 8 (a
 };
 /* periodização da força da pace em blocos de 4 semanas, pelo número da semana */
 const numSemana=w=>parseInt(((w&&w.nome)||"").replace(/\D/g,""))||1;
+/* texto padrão de cada fase do bloco de 4 semanas, em português claro (sem siglas como RPE e RIR) */
+/* (funções, não constantes: o cabeçalho pode ser desenhado antes desta parte do código ser lida) */
+function fasesTxt(){return [
+ [/acumula/i,"Acumulação, semana 1 de 4: 3 a 4 séries de 8 a 10 repetições, esforço 7, com 2 a 3 repetições sobrando"],
+ [/desenvolv/i,"Desenvolvimento, semana 2 de 4: 4 séries de 6 a 8 repetições, esforço 7 a 8, com 2 repetições sobrando"],
+ [/intensifica/i,"Intensificação, semana 3 de 4: 4 a 5 séries de 3 a 6 repetições, esforço 8 a 9, com 1 a 2 repetições sobrando"],
+ [/descarga|deload/i,"Descarga, semana 4 de 4: cerca de 40% menos volume e esforço 6, para recuperar"]]}
 function faseBloco(n){
- const f=["semana 1 de 4, ACUMULAÇÃO (3 a 4 séries de 8 a 10, esforço 7)","semana 2 de 4, DESENVOLVIMENTO (4 séries de 6 a 8, esforço 7 a 8)","semana 3 de 4, INTENSIFICAÇÃO (4 a 5 séries de 3 a 6, esforço 8 a 9)","semana 4 de 4, DESCARGA (volume cerca de 40% menor, esforço 6)"];
- return `Fase do bloco de força do "pace" nesta semana: ${f[((n-1)%4+4)%4]}.`;
+ return `Fase do bloco de força do "pace" nesta semana: ${fasesTxt()[((n-1)%4+4)%4][1]}.`;
 }
+/* a fase escrita pela IA vem em formatos variados ("Acumulação (Semana 1 de 4 - RPE 7, ...)"):
+   quando é uma fase do bloco, mostra o texto padrão; senão, o texto dela */
+function faseTxt(w){const f=String((w&&w.fase)||"").trim(),x=fasesTxt().find(([rx])=>rx.test(f));return x?x[1]:f}
 const quem=w=>w==="power"?NP():NA();
 const doDa=w=>w==="power"?`do ${NP()}`:`da ${NA()}`;
 /* resumo de uma sessão para a IA: título, tipo, tempo, esforço e os exercícios (sem descrições longas).
@@ -3722,10 +3733,30 @@ function desempenhoIA(who){
  return `Desempenho registrado do "${who}" na semana aberta: carga sRPE ${cg.total}; esforço real ${esf.join(", ")||"não registrado"}; prontidão média ${pS.length?Math.round(sum(pS)/pS.length)+" de 100":"não registrada"}. Cargas recentes do exercício principal: ${hc.join("; ")||"nenhuma"}. Use para progredir: esforço bem acima do planejado ou prontidão baixa pedem segurar ou reduzir; esforço abaixo do planejado ou recorde de 1RM permitem subir 2,5% a 5% na carga do principal. Quando houver carga registrada, prescreva o principal em kg.`;
 }
 /* confere o tempo real (KPI) das sessões que têm faixa definida; devolve a lista do que ficou fora */
+/* domingo: a IA às vezes devolve só segunda a sábado, ou copia o domingo da semana atual. Os dois viram pedido de correção. */
+const DOM_FALTOU="Domingo: faltou o treino (mande os 7 dias, de segunda a DOMINGO, com o domingo regenerativo novo)";
+function domRepetido(dias,sessoes){
+ const dom=dias&&dias[6],atual=state.week&&state.week.dias&&state.week.dias[6];if(!dom||!atual)return [];
+ const sig=s=>s?(s.titulo||"")+"|"+(s.blocos||[]).flatMap(b=>(b.itens||[]).map(i=>(i&&i.t)||"")).join(";"):"";
+ const novos=sessoes(dom),velhos=[atual.power,atual.pace&&atual.pace.a,atual.pace&&atual.pace.b].map(sig);
+ return novos.some(s=>s&&velhos.includes(sig(s)))?["Domingo: igual ao domingo da semana atual (monte um domingo regenerativo novo, com outros exercícios)"]:[];
+}
+/* estrutura da força da pace de segunda a sábado: aquecimento de até 7 min e pelo menos 3 blocos de força */
+const NAO_FORCA=/aquec|mobilidade|ativa[çc]|calma|respira|along|core|blindagem|cardio|condicion|resist|pliometr|salto|pot[eê]ncia|estabilidade|tend[aã]o|regenera/i;
+function kpiBlocoMin(b){const it=(b.itens||[]).map(kpiItem);if(!it.length||it.some(x=>!x))return 0;const v=Math.max(1,+b.voltas||1);
+ return (v>1?v*it.reduce((a,x)=>a+x.trab+x.desc+KPI.troca,0):it.reduce((a,x)=>a+x.trab+x.desc+(x.forca?KPI.prep:0),0))/60}
+function estruturaPace(s){
+ const B=(s&&s.blocos)||[],aq=Math.round(sum(B.filter(b=>/aquec/i.test(b.nome||"")).map(kpiBlocoMin))),
+  nf=B.filter(b=>!NAO_FORCA.test(b.nome||"")&&(b.itens||[]).some(i=>+i.reps>0)).length;
+ return {aq,nf};
+}
 function foraDaFaixa(lista){
  const out=[];
  for(const {s,who,d,day,rot} of lista){const f=faixa(who,d,day);if(!f)continue;const k=kpiMin(s);
-  if(!k||k<f[0]-1||k>f[1]+1)out.push(`${rot}: ${k?k+" min":"sem os números do KPI"} (alvo ${f[0]} a ${f[1]} min)`)}
+  if(!k||k<f[0]-1||k>f[1]+1)out.push(`${rot}: ${k?k+" min":"sem os números do KPI"} (alvo ${f[0]} a ${f[1]} min)`);
+  if(who==="pace"&&d<6&&s){const e=estruturaPace(s);
+   if(e.aq>7)out.push(`${rot}: aquecimento de ${e.aq} min (máximo 7 min)`);
+   if(e.nf<3)out.push(`${rot}: ${e.nf} ${e.nf===1?"bloco":"blocos"} de força (mínimo 3, com nomes começando por "Força")`)}}
  return out;
 }
 const fixMin=s=>{const k=kpiMin(s);if(k)s.min=k;return s};
@@ -3738,13 +3769,13 @@ async function iaComKPI(prompt,signal,checar,avisar){
  if(fora.length){
   if(avisar)avisar(fora.length);
   try{
-   const out2=await geminiJson(prompt+`\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI), estas sessões ficaram fora da faixa: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios ou descansos para cada sessão cair na faixa, com todos os números do KPI preenchidos.`,null,signal);
+   const out2=await geminiJson(prompt+`\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min e os 3 blocos de força quando pedidos, com todos os números do KPI preenchidos.`,null,signal);
    const f2=checar(out2);if(f2.length<=fora.length){out=out2;fora=f2}
   }catch(e){if(e&&e.name==="AbortError")throw e}
  }
  return {out,fora};
 }
-const avisoFora=f=>f.length?` Atenção: ${f.length} ${f.length>1?"sessões ficaram":"sessão ficou"} fora da faixa de tempo (${f.join("; ")}). Dá para ajustar com "Refazer com IA" no dia.`:"";
+const avisoFora=f=>f.length?` Atenção: ${f.length} ${f.length>1?"sessões ficaram":"sessão ficou"} fora das regras de tempo ou de estrutura (${f.join("; ")}). Dá para ajustar com "Refazer com IA" no dia.`:"";
 const CORRIDA_SPEC=`Corrida: {"titulo","desc":"1 frase sobre o objetivo","km":número,"min":número estimado,"rpe":1-10,"zonas":[5 números de minutos],"passos":[textos curtos com a zona, sem paces],"obs"}. Transcreva as corridas da planilha fielmente nos passos.`;
 /* op.corridas: as corridas chegaram depois da semana pronta; a IA põe cada uma no dia e refaz as opções do pace */
 async function gerarParte(who,op){
@@ -3774,10 +3805,11 @@ Responda APENAS com JSON: {"ajustes":"1 a 3 frases dizendo o que mudou por causa
  btn.disabled=true;stop.hidden=false;st.textContent=`Refazendo os treinos ${doDa(who)}. Pode levar um ou dois minutos…`;ctl=new AbortController();
  const checar=r=>{
   if(!r||!Array.isArray(r.dias))throw {code:"formato"};
-  if(r.dias.length===6){const dom=state.week.dias[6];r.dias.push(who==="power"?{power:dom.power}:{a:dom.pace.a,b:dom.pace.b})}
+  const semDom=r.dias.length===6;
+  if(semDom){const dom=state.week.dias[6];r.dias.push(who==="power"?{power:dom.power}:{a:dom.pace.a,b:dom.pace.b})}
   if(r.dias.length!==7||!r.dias.every(x=>who==="power"?okS(x.power):(okS(x.a)&&okS(x.b)&&(!op||okR(x.corrida)))))throw {code:"formato"};
-  return foraDaFaixa(r.dias.flatMap((x,i)=>who==="power"?[{s:x.power,who,d:i,day:state.week.dias[i],rot:DIAS[i]}]
-   :["a","b"].map(o=>({s:x[o],who,d:i,day:state.week.dias[i],rot:`${DIAS[i]} opção ${o}`}))));
+  return [...(semDom?[DOM_FALTOU]:[]),...(semDom?[]:domRepetido(r.dias,x=>who==="power"?[x.power]:[x.a,x.b])),...foraDaFaixa(r.dias.flatMap((x,i)=>who==="power"?[{s:x.power,who,d:i,day:state.week.dias[i],rot:DIAS[i]}]
+   :["a","b"].map(o=>({s:x[o],who,d:i,day:state.week.dias[i],rot:`${DIAS[i]} opção ${o}`}))))];
  };
  try{
   const {out:r,fora}=await iaComKPI(prompt,ctl.signal,checar,n=>{st.textContent=`Ajustando o tempo real de ${n} ${n>1?"sessões":"sessão"} (segunda passada)…`});
@@ -3936,13 +3968,14 @@ Biblioteca de treinos do treinador (pode usar e adaptar estes treinos, ajustando
 ${libForPrompt()}
 Ajustes pedidos: ${ajustesTxt||"nenhum"}
 
-Responda APENAS com um objeto JSON: {"id":"${nextId(state.week.id)}","nome":"Semana ${n}","fase":"...","foco":"...","ajustes":"1 a 3 frases dizendo o que mudou nesta semana por causa dos dados da EVOLUÇÃO e da MEMÓRIA","aprendizados":{"power":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o power"],"pace":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o pace"]},"dias":[7 itens, segunda a domingo]}. Cada dia: {"nota":"texto curto ou vazio","power":Sessao,"pace":{"corrida":Corrida ou null,"a":Sessao,"b":Sessao}}. ${SESSAO_SPEC}. Corrida: {"titulo","desc":"1 frase sobre o objetivo","km":número,"min":número estimado,"rpe":1-10,"zonas":[5 números de minutos],"passos":[textos curtos com a zona, sem paces],"obs"}. Todo exercício de musculação, funcional ou estação deve ter "d". Transcreva as corridas da planilha fielmente nos passos. Escreva em português do Brasil e cite zonas como Z1, Z2 etc.`;
+Responda APENAS com um objeto JSON: {"id":"${nextId(state.week.id)}","nome":"Semana ${n}","fase":"fase da semana: copie o texto da fase do bloco de força indicado acima, exatamente como está (português claro, sem siglas como RPE ou RIR, sem a palavra reps)","foco":"1 frase em português claro, sem siglas em inglês","ajustes":"1 a 3 frases dizendo o que mudou nesta semana por causa dos dados da EVOLUÇÃO e da MEMÓRIA","aprendizados":{"power":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o power"],"pace":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o pace"]},"dias":[7 itens, segunda a domingo]}. Cada dia: {"nota":"texto curto ou vazio","power":Sessao,"pace":{"corrida":Corrida ou null,"a":Sessao,"b":Sessao}}. ${SESSAO_SPEC}. Corrida: {"titulo","desc":"1 frase sobre o objetivo","km":número,"min":número estimado,"rpe":1-10,"zonas":[5 números de minutos],"passos":[textos curtos com a zona, sem paces],"obs"}. Todo exercício de musculação, funcional ou estação deve ter "d". Transcreva as corridas da planilha fielmente nos passos. Escreva em português do Brasil e cite zonas como Z1, Z2 etc.`;
  btn.disabled=true;stop.hidden=false;st.textContent="Montando a semana com o Gemini. Pode levar um ou dois minutos…";ctl=new AbortController();
  const checar=w=>{
+  const semDom=!!(w&&Array.isArray(w.dias)&&w.dias.length===6);
   if(!valid(w))throw {code:"formato"};
   w.dias.forEach(d=>{if(!d.pace.corrida)d.pace.corrida=null});
-  return foraDaFaixa(w.dias.flatMap((d,i)=>[{s:d.power,who:"power",d:i,day:d,rot:`${DIAS[i]} (power)`},
-   ...["a","b"].map(o=>({s:d.pace[o],who:"pace",d:i,day:d,rot:`${DIAS[i]} opção ${o} (pace)`}))]));
+  return [...(semDom?[DOM_FALTOU]:[]),...domRepetido(w.dias,d=>[d.power,d.pace.a,d.pace.b]),...foraDaFaixa(w.dias.flatMap((d,i)=>[{s:d.power,who:"power",d:i,day:d,rot:`${DIAS[i]} (power)`},
+   ...["a","b"].map(o=>({s:d.pace[o],who:"pace",d:i,day:d,rot:`${DIAS[i]} opção ${o} (pace)`}))]))];
  };
  try{
   const {out:w,fora}=await iaComKPI(prompt,ctl.signal,checar,k=>{st.textContent=`Ajustando o tempo real de ${k} ${k>1?"sessões":"sessão"} (segunda passada)…`});
