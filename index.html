@@ -2047,6 +2047,71 @@ function cargaSemana(plan,log,res,who){
   if(who==="pace"&&+r[kc])t+=+r[kc]*durSessao(plan,res,who,i,"corrida",opt);return t});
  return {total:sum(dias),dias,n:Object.keys(r).filter(k=>k.split(":")[1]===who&&+r[k]).length};
 }
+/* ===== Carga de corrida e força: sRPE (esforço × minutos) separada por modalidade, nos últimos 7 dias (aguda)
+   contra a média semanal das últimas 4 semanas (crônica). Faixa segura da relação aguda:crônica: 0,8 a 1,3; acima de 1,5
+   o risco de lesão sobe. Sem esforço registrado num treino marcado como feito, usa o esforço planejado.
+   Corrida do power: minutos das corridas importadas do relógio naquele dia ou, sem elas, os km planejados × 5,5 min. */
+function cargaDiaMod(sem,who,i){
+ const plan=sem.plan,log=sem.log||{},res=sem.res||{},day=plan&&plan.dias&&plan.dias[i];if(!day)return {c:0,f:0,km:0};
+ const r=log.rpe||{},chk=log.chk||{},opt=log.opt||{};
+ const runs=((res[who]||{})[i]||[]).filter(a=>a.run),km=sum(runs.map(a=>+a.km||0)),runMin=sum(runs.map(a=>secOf(a.tempo)))/60;
+ const ses=who==="power"?day.power:(day.pace&&(day.pace[opt[i]||"a"]||day.pace.a));
+ const esf=(k,planejado,feito)=>+r[k]||(feito?+planejado||0:0);
+ let c=0,f=0;
+ if(who==="pace"){
+  const cor=day.pace&&day.pace.corrida;
+  if(cor){const e=esf(`${i}:pace:corrida`,cor.rpe,chk[`${i}:pace:corrida`]||runs.length);if(e)c+=e*durSessao(plan,res,who,i,"corrida",opt)}
+  const e=esf(`${i}:pace:treino`,ses&&ses.rpe,chk[`${i}:pace:treino`]);if(e)f+=e*durSessao(plan,res,who,i,"treino",opt);
+ }else{
+  const e=esf(`${i}:power:treino`,ses&&ses.rpe,chk[`${i}:power:treino`]);
+  if(e){const tot=durSessao(plan,res,who,i,"treino",opt),rm=Math.min(tot,runMin||(+(ses&&ses.km)||0)*5.5);c+=e*rm;f+=e*(tot-rm)}
+ }
+ return {c,f,km};
+}
+const segundaDe=iso=>{const d=new Date(iso+"T12:00:00");return addDias(iso,-((d.getDay()+6)%7))};
+function cargaMod(who){
+ const sems=semanasConhecidas(),hoje=isoLocal(new Date()),dias=[];
+ for(let k=27;k>=0;k--){const iso=addDias(hoje,-k),id=segundaDe(iso),s=sems.get(id),i=Math.round((new Date(iso+"T12:00:00")-new Date(id+"T12:00:00"))/864e5);
+  dias.push(s?{...cargaDiaMod(s,who,i),ok:1}:{c:0,f:0,km:0,ok:0})}
+ const soma=(l,k)=>sum(l.map(x=>x[k])),ult=dias.slice(-7),cob=dias.filter(x=>x.ok).length;
+ const ag={c:soma(ult,"c"),f:soma(ult,"f")};ag.t=ag.c+ag.f;
+ const cr={c:soma(dias,"c")/4,f:soma(dias,"f")/4};cr.t=cr.c+cr.f;
+ /* com menos de 3 semanas de registros, a média de 4 semanas ainda não diz nada */
+ const rel=k=>cob>=21&&cr[k]>0?Math.round(ag[k]/cr[k]*100)/100:null;
+ const semanas=[0,1,2,3].map(j=>{const l=dias.slice(j*7,j*7+7);return {c:soma(l,"c"),f:soma(l,"f"),km:soma(l,"km")}});
+ return {ag,cr,acwr:{c:rel("c"),f:rel("f"),t:rel("t")},km7:soma(ult,"km"),kmMed:soma(dias,"km")/4,semanas,cob};
+}
+const faixaCarga=x=>x==null?["","sem dados suficientes"]:x>1.5?["risco","subida brusca: risco de lesão"]:x>1.3?["atencao","acima do ideal"]:x<0.8?["baixo","abaixo do habitual"]:["ok","na faixa ideal"];
+const corCarga=k=>k==="risco"?"var(--bad)":k==="atencao"?"var(--warn)":k==="ok"?"var(--ok)":"var(--muted)";
+function cargaModHTML(who){
+ if(!state.hist&&!state.histLoading)loadHist();
+ const C=cargaMod(who),mx=Math.max(1,...C.semanas.map(s=>s.c+s.f));
+ const linha=(nome,k)=>{const x=C.acwr[k],[st,txt]=faixaCarga(x);
+  return `<div class="row"><span><b>${nome}</b> <span class="mt">· ${Math.round(C.ag[k])} pts em 7 dias (média ${Math.round(C.cr[k])}/semana)</span></span><span style="color:${corCarga(st)};font-weight:700">${x==null?"—":num(x.toFixed(2))+"×"} <small style="font-weight:500">${txt}</small></span></div>`};
+ const kmTxt=C.kmMed>0?(()=>{const p=Math.round((C.km7/C.kmMed-1)*100);return `${num(C.km7.toFixed(1))} km de corrida em 7 dias (média ${num(C.kmMed.toFixed(1))} km/semana, ${p>=0?"+":""}${p}%)${p>10&&C.cob>=21?". Acima de 10% de aumento: segure o volume de corrida.":"."}`})():C.km7?`${num(C.km7.toFixed(1))} km de corrida em 7 dias.`:"";
+ return `<div class="pg-w pg-full"><div class="pg-row"><span class="pg-l">Carga: corrida e força</span><span class="pg-s">7 dias × média de 4 semanas · ideal 0,8 a 1,3</span></div>
+  ${linha("Corrida","c")}${linha("Força","f")}${linha("Total","t")}
+  ${C.cob<21?`<p class="pg-s" style="margin-top:6px">A relação fica confiável com 3 semanas de registros de esforço (hoje há ${C.cob} dias).</p>`:""}
+  <div class="pg-bars" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="img" aria-label="Carga das últimas 4 semanas: ${C.semanas.map(s=>`${Math.round(s.c)} de corrida e ${Math.round(s.f)} de força`).join("; ")}">
+   ${C.semanas.map((s,j)=>`<div class="pg-bar${j===3?" hoje":""}"><i style="height:${((s.c+s.f)/mx*100).toFixed(0)}%;background:var(--z4)"></i><i style="height:${(s.c/mx*100).toFixed(0)}%;background:var(--z2)"></i><span>${j===3?"7 dias":`−${3-j} sem`}</span></div>`).join("")}</div>
+  <div class="pg-leg"><span><i style="background:var(--z2)"></i>corrida</span><span><i style="background:var(--z4)"></i>força</span></div>
+  ${kmTxt?`<p class="pg-s" style="margin-top:6px">${esc(kmTxt)}</p>`:""}</div>`;
+}
+/* aviso na tela Hoje quando a carga de uma modalidade sobe demais (acima de 1,3) */
+function avisoCarga(who){
+ try{const C=cargaMod(who),l=[["corrida","c"],["força","f"]].filter(([,k])=>C.acwr[k]!=null&&C.acwr[k]>1.3);if(!l.length)return "";
+  const alto=l.some(([,k])=>C.acwr[k]>1.5);
+  return `<div class="ajuste ${alto?"low":""}"><b>Carga de ${l.map(([n])=>n).join(" e ")} ${alto?"muito ":""}acima do habitual</b> (${l.map(([n,k])=>`${n} ${num(C.acwr[k].toFixed(2))}×`).join(", ")} a média de 4 semanas). ${alto?"Hoje, prefira a versão mais leve e evite somar volume extra.":"Evite volume extra nesta modalidade até a carga voltar à faixa ideal."}
+   <div class="btns"><button class="btn sm ghost" data-tab-go="painel">Ver a carga</button></div></div>`;
+ }catch(e){return ""}
+}
+/* resumo para a IA: carga por modalidade e a relação aguda:crônica, com a regra de segurança */
+function cargaIA(who){
+ try{const C=cargaMod(who);if(!C.ag.t&&!C.cr.t)return "";
+  const f=k=>C.acwr[k]==null?"sem dados suficientes":`${num(C.acwr[k].toFixed(2))} (${faixaCarga(C.acwr[k])[1]})`;
+  return `CARGA do "${who}" (sRPE = esforço × minutos): últimos 7 dias ${Math.round(C.ag.c)} de corrida e ${Math.round(C.ag.f)} de força; média semanal das 4 semanas ${Math.round(C.cr.c)} de corrida e ${Math.round(C.cr.f)} de força. Relação aguda:crônica: corrida ${f("c")}, força ${f("f")}, total ${f("t")}. Corrida: ${num(C.km7.toFixed(1))} km em 7 dias contra média de ${num(C.kmMed.toFixed(1))} km/semana. Regra: mantenha cada modalidade entre 0,8 e 1,3; se uma passar de 1,3, segure o volume dela na semana nova (sem aumentar a outra para compensar); se passar de 1,5, reduza 15 a 25%; abaixo de 0,8, pode progredir até 10%.`;
+ }catch(e){return ""}
+}
 function rpeHTML(k,label,min){
  const v=+((state.log.rpe||{})[k])||0;
  return `<div class="rpe" role="group" aria-label="${esc(label)}"><div class="rpe-t">${esc(label)}: ${v?`<b>${v}/10</b> · ${RPE_TXT[v]}${min?` · carga ${v*min} (${v} × ${min} min)`:""}`:"toque de 1 a 10"}</div>
@@ -2343,7 +2408,7 @@ function heroHTML(who,d){
    ${an(meta?ml/meta*100:0,meta?num((ml/1000).toFixed(1))+"L":"—","Água",meta&&ml>=meta,"agua")}
    ${an(meals.length?mf/meals.length*100:0,`${mf}/${meals.length}`,"Refeições",meals.length&&mf===meals.length)}
    ${an(hs?Math.min(100,hs/7*100):0,hs?(hs>=9?"9+":hs<=4?"4-":hs)+"h":"—","Sono",sono)}</div>
-  ${ajBox}
+  ${avisoCarga(who)}${ajBox}
   ${dsc||feito||naofez?"":comecarBtn(who,d,s)}
   ${parab?`<button class="btn sm ghost parabens" data-act="parabens" data-who="${who}" ${(lsGet("parabens")||{})[state.week.id+":"+d+":"+who]?"disabled":""}>${(lsGet("parabens")||{})[state.week.id+":"+d+":"+who]?"Parabéns enviado ✓":`Mandar parabéns para ${esc(quem(who))} 👏`}</button>`:""}
  </div>`;
@@ -2852,6 +2917,7 @@ function progressoHTML(){
   <div class="pg-w pg-full"><div class="pg-row"><span class="pg-l">Carga da semana</span><span class="pg-s">${kmSem?`${num(kmSem.toFixed(1))} km corridos · `:""}${Math.round(sum(carga))} pontos</span></div>
    <div class="pg-bars" role="img" aria-label="Carga realizada por dia: ${D.map((_,i)=>`${AB[i]} ${Math.round(carga[i])}`).join(", ")}">${D.map((_,i)=>`<div class="pg-bar${i===t?" hoje":""}"><i class="pl" style="height:${(plan[i]/mx*100).toFixed(0)}%"></i><i class="rz" style="height:${(carga[i]/mx*100).toFixed(0)}%;background:${cor}"></i><span>${esc(AB[i]).slice(0,3)}</span></div>`).join("")}</div>
    <div class="pg-leg"><span><i style="background:${cor}"></i>realizada</span><span><i class="pl"></i>planejada</span></div></div>
+  ${cargaModHTML(w)}
   <div class="pg-w pg-full pg-ring"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="8"/><circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--ok)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${CR.toFixed(1)}" stroke-dashoffset="${(CR*(1-pct)).toFixed(1)}" transform="rotate(-90 32 32)"/></svg>
    <div><span class="pg-l">Semana cumprida</span><span class="pg-v">${feitos}<small>de ${total}</small></span><span class="pg-s">${w==="power"?"treinos marcados como feitos":"treinos e corridas feitos"}</span></div></div>
   <div class="pg-w"><span class="pg-l">Recorde</span>${rec?`<span class="pg-v">${num(rec.rm)}<small>kg</small></span><span class="pg-s">${esc(nm(rec.ex))} · 1RM estimado</span>`:`<span class="pg-v pg-vazio">—</span><span class="pg-s">Registre kg e reps no treino</span>`}</div>
@@ -3477,6 +3543,7 @@ Paces da pace por zona: ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informa
 Evite alta intensidade no mesmo dia em que o outro atleta tem treino forte, quando possível.
 ${who==="pace"?faseBloco(numSemana(state.week)):hyroxIA()}
 ${benchIA(who)}
+${cargaIA(who)}
 ${KPI_SPEC}
 ${baseTreino(who)}
 ${desempenhoIA(who)}
@@ -3843,6 +3910,8 @@ ${KPI_SPEC}
 ${baseTreino()}
 ${benchIA("power")}
 ${benchIA("pace")}
+${cargaIA("power")}
+${cargaIA("pace")}
 
 Corridas da planilha para a próxima semana:
 ${runs.length?runs.join("\n"):"Nenhuma informada: use corrida = null em todos os dias."}
