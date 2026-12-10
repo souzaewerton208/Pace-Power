@@ -2258,7 +2258,24 @@ function editFormHTML(s,d,slot,isRun){
 function menuCard(slot,d,ia){
  return `<details class="menu"><summary aria-label="Opções do treino" title="Opções do treino">⋯</summary><div class="menu-pop" role="menu">
   <button role="menuitem" data-act="edit-card" data-slot="${slot}" data-d="${d}">Editar treino</button>
-  ${ia?`<button role="menuitem" class="ai" data-act="redo-card" data-slot="${slot}" data-d="${d}">Refazer com IA</button>`:""}</div></details>`;
+  ${ia?`<button role="menuitem" class="ai" data-act="redo-card" data-slot="${slot}" data-d="${d}">Refazer com IA</button>`:""}${slot==="power"?juntoMenu(d):""}</div></details>`;
+}
+/* ===== Correr junto: o treino do power no dia vira a corrida da planilha da pace, sem IA (dá para voltar ao original) ===== */
+function juntoMenu(d){
+ const day=state.week.dias[d]||{},s=day.power;
+ if(s&&s.junto)return `<button role="menuitem" data-act="junto-desfazer" data-d="${d}">Voltar ao treino original</button>`;
+ return day.pace&&day.pace.corrida?`<button role="menuitem" data-act="junto" data-d="${d}">Correr junto com ${esc(NA())}</button>`:"";
+}
+function corridaJunto(c,orig){
+ const passos=(Array.isArray(c.passos)&&c.passos.length?c.passos:[`${num(+c.km||0)} km`]).map(String),tot=(+c.min||0)*60,km=+c.km||0;
+ /* tempo de cada passo: pelos km escritos nele (proporcional ao total); os sem km dividem o que sobrar */
+ const kmP=passos.map(p=>{const m=p.match(/(\d+(?:[.,]\d+)?)\s*km/i);return m?parseFloat(m[1].replace(",",".")):0});
+ const usados=km?Math.min(tot,tot*kmP.reduce((a,b)=>a+b,0)/km):0,semKm=kmP.filter(x=>!x).length;
+ const seg=kmP.map(k=>Math.round(k&&km?tot*k/km:semKm?(tot-usados)/semKm:0));
+ return {titulo:`Corrida junto: ${c.titulo||"corrida"}`,tipo:"Corrida",desc:`Mesmo treino da planilha ${doDa("pace")}, correndo lado a lado.`,
+  min:+c.min||0,rpe:+c.rpe||6,km,zonas:Array.isArray(c.zonas)&&c.zonas.length===5?c.zonas.map(n=>+n||0):[0,0,0,0,0],
+  blocos:[{nome:`Corrida com ${NA()}`,voltas:1,modo:"",como:"Siga os passos no ritmo dela.",itens:passos.map((p,i)=>({t:p,d:"",series:1,reps:0,seg:seg[i]||0,desc:0}))}],
+  nota:`Treino trocado para correr junto com {pace}.${c.obs?" "+String(c.obs).trim().replace(/[.!]?$/,"."):""} O treino original volta pelo menu (⋯).`,junto:true,orig:JSON.parse(JSON.stringify(orig||null))};
 }
 /* detalhes que continuam abertos quando a tela é redesenhada (guarda o estado pelo id) */
 const keep=id=>`data-keep="${id}" ${state.open&&state.open[id]?"open":""}`;
@@ -2346,7 +2363,7 @@ function ajustarSessao(s,nivel,P){
 const ehHoje=d=>d===todayIdx()&&state.week.id===state.currentId;
 /* a sessão que vale hoje: a ajustada (se houver ajuste e a pessoa não pediu o original) ou a do plano */
 function sesHoje(who,d,s){
- if(!s||!ehHoje(d)||((state.log.ajuste||{})[`${d}:${who}`])==="original"||isC(`${d}:${who}:naofez`)||(state.editing&&state.editing.dia===d))return s;
+ if(!s||s.junto||!ehHoje(d)||((state.log.ajuste||{})[`${d}:${who}`])==="original"||isC(`${d}:${who}:naofez`)||(state.editing&&state.editing.dia===d))return s;
  const P=prontidaoDia(who,d),n=nivelAjuste(P);
  return n?ajustarSessao(s,n,P):s;
 }
@@ -4744,6 +4761,10 @@ view.addEventListener("click",e=>{
   return;
  }
  if(act==="edit-card"){state.redo=null;state.editing={dia:+t.dataset.d,slot:t.dataset.slot};render();return}
+ if(act==="junto"||act==="junto-desfazer"){const d=+t.dataset.d,day=state.week.dias[d];if(!day)return;
+  if(act==="junto"){if(!day.pace||!day.pace.corrida||(day.power&&day.power.junto))return;day.power=corridaJunto(day.pace.corrida,day.power);aviso(`Treino de ${AB[d]} trocado: ${NP()} corre junto com ${NA()}.`)}
+  else{if(!day.power||!day.power.junto||!day.power.orig)return;day.power=day.power.orig;aviso("Treino original de volta.")}
+  state.redo=null;state.editing=null;savePlanSlots([[d,"power"]]);render();return}
  if(act==="cancel-edit"){state.editing=null;render();return}
  if(act==="save-edit"){
   const box=t.closest(".edit-form"),d=+box.dataset.editDia,slot=box.dataset.editSlot;
