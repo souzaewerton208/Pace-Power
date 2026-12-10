@@ -58,8 +58,12 @@
  var mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
  function salvo(){try{return localStorage.getItem("pp-tema")}catch(e){return null}}
  /* v2: o escuro é a cara do app e vem por padrão (escolha dos atletas); o claro fica no botão do sol/lua */
- function aplicar(){var t=salvo()||"dark";document.documentElement.setAttribute("data-theme",t);
-  var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",t==="dark"?"#0B0D12":"#F2F3F6");m[i].removeAttribute("media")}}
+ function visual(){try{return localStorage.getItem("pp-visual")||"marinho"}catch(e){return "marinho"}}
+ function aplicar(){var t=salvo()||"dark",v=visual();document.documentElement.setAttribute("data-theme",t);document.documentElement.setAttribute("data-visual",v);
+  var cor=v==="marinho"?(t==="dark"?"#0C1222":"#F3F4F8"):(t==="dark"?"#0B0D12":"#F2F3F6");
+  var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",cor);m[i].removeAttribute("media")}}
+ /* Ajustes > Visual do app: troca na hora */
+ document.addEventListener("change",function(e){var s=e.target;if(!s||s.id!=="visual-app")return;try{localStorage.setItem("pp-visual",s.value)}catch(err){}aplicar()});
  aplicar();
  if(mq&&mq.addEventListener)mq.addEventListener("change",function(){if(!salvo())aplicar()});
  document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("#tema");if(!b)return;
@@ -884,6 +888,41 @@ button.pg-w{cursor:pointer} button.pg-w:disabled{cursor:default}
 .tr .tr-nav .btn.tr-fim{background:#3DD68C;color:#0B0D12}
 .tr .tr-acoes button.on{background:#F3F5F9;color:#0B0D12}
 @media (prefers-reduced-motion:reduce){.tr-hero img.b{animation:none}}
+/* ===== Visual Marinho (padrão desde dez/2026; o Clássico continua em Ajustes > Visual do app).
+   Clean: fundo marinho, dados em branco e tons de cinza-azulado; azul do Ewerton e rosa da Joanna só em ações e detalhes. ===== */
+:root[data-visual="marinho"]{
+ --bg:#F3F4F8; --surface:#FFFFFF; --surface-2:#EEF0F6; --ink:#16204A; --muted:#5A6482; --line:#DCE0EC; --line-2:#E8EBF3;
+ --power:#2456E6; --power-soft:#E6ECFC; --pace:#D6336C; --pace-soft:#FBE6EE; --on-acc:#FFFFFF;
+ --ok:#2E8A63; --warn:#B7791F; --bad:#C0392B; --water:#5A6482; --on-ink:#FFFFFF; --sel:var(--ink);
+ --z1:#C9CFDF; --z2:#9BA5C2; --z3:#6B779A; --z4:#3E4A72; --z5:#16204A;
+}
+:root[data-visual="marinho"][data-theme="dark"]{
+ --bg:#0C1222; --surface:#141C30; --surface-2:#1C2640; --ink:#F2F4F8; --muted:#93A0BD; --line:#26314D; --line-2:#1C2640;
+ --power:#5B9BFF; --power-soft:#1A2B52; --pace:#FF5C93; --pace-soft:#3D1A30; --on-acc:#0C1222;
+ --ok:#5FCB9A; --warn:#E8B04A; --bad:#FF7A6E; --water:#8C98B5; --on-ink:#0C1222; --tr-bg:#080D1A; --sel:var(--ink);
+ --z1:#3A4766; --z2:#5D6B8C; --z3:#8C98B5; --z4:#C3CBDD; --z5:#F2F4F8;
+}
+/* logo sem cor: só o traço, em tinta */
+[data-visual="marinho"] .mark .pa,[data-visual="marinho"] .mark .po{color:var(--ink)}
+[data-visual="marinho"] .mark svg path{stroke:var(--ink)}[data-visual="marinho"] .mark svg rect{fill:var(--muted)}
+/* selos de zona neutros (o número diz a zona; a cor não precisa) */
+[data-visual="marinho"] .zc{background:var(--surface-2)!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--line)}
+[data-visual="marinho"] .zc small{color:var(--muted)}
+/* exercício principal e selos sem verde */
+[data-visual="marinho"] .bl li.princ{background:var(--surface-2)}
+[data-visual="marinho"] .pbadge{color:var(--ink);background:var(--surface-2);border-color:transparent}
+/* dia de hoje na faixa: sem rosa */
+[data-visual="marinho"] .strip .hoje,[data-visual="marinho"] .strip button[aria-pressed="true"] .hoje{color:inherit}
+[data-visual="marinho"] .strip button[aria-pressed="true"]{box-shadow:none}
+/* cor do atleta nas ações: Começar treino */
+[data-visual="marinho"] .comecar[data-who="power"]{background:var(--power);color:var(--on-acc)}
+[data-visual="marinho"] .comecar[data-who="pace"]{background:var(--pace);color:var(--on-acc)}
+/* cartão de destaque do Progresso: só o contorno na cor do atleta */
+[data-visual="marinho"] .pg-hero{background:var(--surface);border:1px solid var(--c);color:var(--ink)}
+[data-visual="marinho"] .pg-hero .pg-v{color:var(--c)}
+[data-visual="marinho"] .pg-hero .pg-l,[data-visual="marinho"] .pg-hero .pg-s,[data-visual="marinho"] .pg-hero .pg-v small,[data-visual="marinho"] .pg-hero .pg-v.pg-vazio{color:var(--muted)}
+[data-visual="marinho"] .pg-prog i{background:var(--ink)}
+[data-visual="marinho"] .botnav button[aria-current="page"] svg{stroke:var(--ink)}[data-visual="marinho"] .botnav button[aria-current="page"] circle{fill:var(--ink)}
 </style>
 </head>
 <body>
@@ -3002,6 +3041,7 @@ function vPainel(v){
     <label>Peso de ${esc(c.nomes.power)} (kg)<input type="number" inputmode="decimal" min="30" max="200" data-cfg="peso-power" value="${esc(pesoDe("power")||"")}"></label>
     <label>Peso de ${esc(c.nomes.pace)} (kg)<input type="number" inputmode="decimal" min="30" max="200" data-cfg="peso-pace" value="${esc(pesoDe("pace")||"")}"></label>
     <label>Data do Hyrox Fortaleza 2027<input type="date" data-cfg="prova" value="${esc(c.prova)}"></label>
+    <label>Visual do app (só neste aparelho)<select id="visual-app">${[["marinho","Marinho (novo)"],["classico","Clássico"]].map(([v,t])=>`<option value="${v}" ${(document.documentElement.getAttribute("data-visual")||"marinho")===v?"selected":""}>${t}</option>`).join("")}</select></label>
     <label>Chave do Gemini neste aparelho (opcional${state.aiServer?": a IA já está ativa pelo servidor":""})<input type="password" data-cfg="apikey" placeholder="${state.aiServer?"Não precisa preencher":"Cole a chave do AI Studio"}" value="${esc(getApiKey())}"></label></div></div>
  </div>`;
 }
