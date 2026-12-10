@@ -814,7 +814,10 @@ body.sheet-aberto{overflow:hidden}
 .pg-seg button{border:0;background:transparent;border-radius:999px;padding:8px 16px;min-height:40px;font-weight:700;font-size:var(--fs-md);color:var(--muted);cursor:pointer}
 .pg-seg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
 .pg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:22px}
-@media (min-width:780px){.pg{grid-template-columns:repeat(4,minmax(0,1fr))}.pg-full{grid-column:span 2}}
+@media (min-width:780px){.pg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.pg-prog{display:block;height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-top:6px}.pg-prog i{display:block;height:100%;background:var(--ok);border-radius:inherit}
+.prog-lista{grid-template-columns:minmax(0,1fr);gap:14px}.prog-lista>*{grid-column:1/-1;margin:0!important;min-width:0}
+.prog-lista .panel{padding:16px 18px}.prog-lista .panel h3{font-size:var(--fs-xl)}
 .pg-w{display:flex;flex-direction:column;gap:4px;min-height:128px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px;text-align:left;color:var(--ink);font:inherit;min-width:0}
 [data-theme="dark"] .pg-w{border-color:transparent}
 button.pg-w{cursor:pointer} button.pg-w:disabled{cursor:default}
@@ -2089,12 +2092,12 @@ function cargaModHTML(who){
  const linha=(nome,k)=>{const x=C.acwr[k],[st,txt]=faixaCarga(x);
   return `<div class="row"><span><b>${nome}</b> <span class="mt">· ${Math.round(C.ag[k])} pts em 7 dias (média ${Math.round(C.cr[k])}/semana)</span></span><span style="color:${corCarga(st)};font-weight:700">${x==null?"—":num(x.toFixed(2))+"×"} <small style="font-weight:500">${txt}</small></span></div>`};
  const kmTxt=C.kmMed>0?(()=>{const p=Math.round((C.km7/C.kmMed-1)*100);return `${num(C.km7.toFixed(1))} km de corrida em 7 dias (média ${num(C.kmMed.toFixed(1))} km/semana, ${p>=0?"+":""}${p}%)${p>10&&C.cob>=21?". Acima de 10% de aumento: segure o volume de corrida.":"."}`})():C.km7?`${num(C.km7.toFixed(1))} km de corrida em 7 dias.`:"";
- return `<div class="pg-w pg-full"><div class="pg-row"><span class="pg-l">Carga: corrida e força</span><span class="pg-s">7 dias × média de 4 semanas · ideal 0,8 a 1,3</span></div>
+ return `<div class="panel"><h3>Carga: corrida e força</h3><p class="sub">Últimos 7 dias contra a média semanal das 4 semanas. Faixa ideal: 0,8 a 1,3.</p>
   ${linha("Corrida","c")}${linha("Força","f")}${linha("Total","t")}
   ${C.cob<21?`<p class="pg-s" style="margin-top:6px">A relação fica confiável com 3 semanas de registros de esforço (hoje há ${C.cob} dias).</p>`:""}
-  <div class="pg-bars" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="img" aria-label="Carga das últimas 4 semanas: ${C.semanas.map(s=>`${Math.round(s.c)} de corrida e ${Math.round(s.f)} de força`).join("; ")}">
+  ${C.semanas.some(s=>s.c+s.f>0)?`<div class="pg-bars" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="img" aria-label="Carga das últimas 4 semanas: ${C.semanas.map(s=>`${Math.round(s.c)} de corrida e ${Math.round(s.f)} de força`).join("; ")}">
    ${C.semanas.map((s,j)=>`<div class="pg-bar${j===3?" hoje":""}"><i style="height:${((s.c+s.f)/mx*100).toFixed(0)}%;background:var(--z4)"></i><i style="height:${(s.c/mx*100).toFixed(0)}%;background:var(--z2)"></i><span>${j===3?"7 dias":`−${3-j} sem`}</span></div>`).join("")}</div>
-  <div class="pg-leg"><span><i style="background:var(--z2)"></i>corrida</span><span><i style="background:var(--z4)"></i>força</span></div>
+  <div class="pg-leg"><span><i style="background:var(--z2)"></i>corrida</span><span><i style="background:var(--z4)"></i>força</span></div>`:""}
   ${kmTxt?`<p class="pg-s" style="margin-top:6px">${esc(kmTxt)}</p>`:""}</div>`;
 }
 /* aviso na tela Hoje quando a carga de uma modalidade sobe demais (acima de 1,3) */
@@ -2918,12 +2921,22 @@ function proximoTreino(w){
   return {i,s,hoje:i===t}}
  return null;
 }
+function progressoCargasHTML(){
+ const w=state.progWho||(state.eu==="power"?"power":"pace"),cor=w==="power"?"var(--power)":"var(--pace)",D=state.week.dias,t=todayIdx(),opt=i=>(state.log.opt||{})[i]||"a";
+ const carga=cargaSemana(state.week,state.log,state.res,w).dias,plan=D.map((d,i)=>{const s=w==="power"?d.power:(d.pace[opt(i)]||d.pace.a),c=w==="pace"&&d.pace.corrida;return (+(s&&s.min)||0)*(+(s&&s.rpe)||0)+(c?(+c.min||0)*(+c.rpe||0):0)});
+ const mx=Math.max(1,...carga,...plan);
+ return `<div class="panel"><h3>Carga da semana</h3><p class="sub">Minutos × esforço de cada dia de ${esc(quem(w))}: ${Math.round(sum(carga))} pontos realizados de ${Math.round(sum(plan))} planejados.</p>
+  <div class="pg-bars" role="img" aria-label="Carga realizada por dia: ${D.map((_,i)=>`${AB[i]} ${Math.round(carga[i])}`).join(", ")}">${D.map((_,i)=>`<div class="pg-bar${i===t?" hoje":""}"><i class="pl" style="height:${(plan[i]/mx*100).toFixed(0)}%"></i><i class="rz" style="height:${(carga[i]/mx*100).toFixed(0)}%;background:${cor}"></i><span>${esc(AB[i]).slice(0,3)}</span></div>`).join("")}</div>
+  <div class="pg-leg"><span><i style="background:${cor}"></i>realizada</span><span><i class="pl"></i>planejada</span></div></div>
+ ${cargaModHTML(w)}`;
+}
 function progressoHTML(){
  const w=state.progWho||(state.eu==="power"?"power":"pace"),cor=w==="power"?"var(--power)":"var(--pace)",D=state.week.dias,t=todayIdx();
  const uc=ultimaCorrida(w),px=proximoTreino(w),ws=weekStats(state.week,state.log,state.res);
  const feitos=w==="power"?ws.po:ws.pa+ws.runsDone,total=w==="power"?ws.poPlan:ws.nd+ws.runs,pct=total?Math.min(1,feitos/total):0;
  const carga=cargaSemana(state.week,state.log,state.res,w).dias,plan=D.map((d,i)=>{const s=w==="power"?d.power:(d.pace[opt(i)]||d.pace.a),c=w==="pace"&&d.pace.corrida;return (+(s&&s.min)||0)*(+(s&&s.rpe)||0)+(c?(+c.min||0)*(+c.rpe||0):0)});
- const mx=Math.max(1,...carga,...plan),kmSem=sum(D.map((_,i)=>sum(acts(w,i).filter(a=>a.run).map(a=>+a.km||0))));
+ const mx=Math.max(1,...carga,...plan),kmSem=sum(D.map((_,i)=>sum(acts(w,i).filter(a=>a.run).map(a=>+a.km||0)))),
+  kmPlan=sum(D.map(d=>w==="pace"?+((d.pace&&d.pace.corrida)||{}).km||0:+(d.power||{}).km||0));
  const hc=historicoCargas(w),rec=hc.length?hc.reduce((a,b)=>b.rm>a.rm?b:a):null;
  const dias=state.cfg.prova?Math.ceil((new Date(state.cfg.prova+"T08:00:00")-new Date())/864e5):null;
  const R=26,CR=2*Math.PI*R;
@@ -2931,14 +2944,9 @@ function progressoHTML(){
  <div class="pg">
   <div class="pg-w pg-hero" style="--c:${cor}"><span class="pg-l">Última corrida</span>${uc?`<span class="pg-v">${num((+uc.km).toFixed(1))}<small>km</small></span><span class="pg-s">${uc.pace?esc(uc.pace)+"/km · ":""}${esc(quandoTxt(uc.data))}</span>`:`<span class="pg-v pg-vazio">—</span><span class="pg-s">Nenhuma corrida importada ainda</span>`}</div>
   <button type="button" class="pg-w" ${px?`data-pg-dia="${px.i}"`:"disabled"}><span class="pg-l">Próximo treino</span>${px?`<span class="pg-v pg-dia">${px.hoje?"Hoje":esc(AB[px.i])}</span><span class="pg-s">${esc(nm(px.s.titulo||"Treino"))}${+px.s.min?` · ${+px.s.min} min`:""}</span>`:`<span class="pg-v pg-vazio">✓</span><span class="pg-s">Semana concluída</span>`}</button>
-  <div class="pg-w pg-full"><div class="pg-row"><span class="pg-l">Carga da semana</span><span class="pg-s">${kmSem?`${num(kmSem.toFixed(1))} km corridos · `:""}${Math.round(sum(carga))} pontos</span></div>
-   <div class="pg-bars" role="img" aria-label="Carga realizada por dia: ${D.map((_,i)=>`${AB[i]} ${Math.round(carga[i])}`).join(", ")}">${D.map((_,i)=>`<div class="pg-bar${i===t?" hoje":""}"><i class="pl" style="height:${(plan[i]/mx*100).toFixed(0)}%"></i><i class="rz" style="height:${(carga[i]/mx*100).toFixed(0)}%;background:${cor}"></i><span>${esc(AB[i]).slice(0,3)}</span></div>`).join("")}</div>
-   <div class="pg-leg"><span><i style="background:${cor}"></i>realizada</span><span><i class="pl"></i>planejada</span></div></div>
-  ${cargaModHTML(w)}
-  <div class="pg-w pg-full pg-ring"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="8"/><circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--ok)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${CR.toFixed(1)}" stroke-dashoffset="${(CR*(1-pct)).toFixed(1)}" transform="rotate(-90 32 32)"/></svg>
-   <div><span class="pg-l">Semana cumprida</span><span class="pg-v">${feitos}<small>de ${total}</small></span><span class="pg-s">${w==="power"?"treinos marcados como feitos":"treinos e corridas feitos"}</span></div></div>
-  <div class="pg-w"><span class="pg-l">Recorde</span>${rec?`<span class="pg-v">${num(rec.rm)}<small>kg</small></span><span class="pg-s">${esc(nm(rec.ex))} · 1RM estimado</span>`:`<span class="pg-v pg-vazio">—</span><span class="pg-s">Registre kg e reps no treino</span>`}</div>
-  <div class="pg-w"><span class="pg-l">HYROX Fortaleza</span>${dias!=null&&dias>0?`<span class="pg-v">${dias}<small>dias</small></span><span class="pg-s">${Math.ceil(dias/7)} semanas de preparação</span>`:`<span class="pg-v pg-vazio">—</span><span class="pg-s">Defina a data da prova em Ajustes</span>`}</div>
+  <div class="pg-w"><span class="pg-l">Semana cumprida</span><span class="pg-v">${feitos}<small>de ${total}</small></span><span class="pg-s">${w==="power"?"treinos feitos":"treinos e corridas feitos"}</span><span class="pg-prog" role="img" aria-label="${Math.round(pct*100)}% da semana"><i style="width:${Math.round(pct*100)}%"></i></span></div>
+  <div class="pg-w"><span class="pg-l">Km na semana</span>${kmSem||kmPlan?`<span class="pg-v">${num(kmSem.toFixed(1))}<small>km</small></span><span class="pg-s">${kmPlan?`de ${num(kmPlan.toFixed(1))} km planejados`:"de corrida"}</span>`:`<span class="pg-v pg-vazio">—</span><span class="pg-s">Sem corrida nesta semana</span>`}</div>  <div class="pg-w"><span class="pg-l">Recorde</span>${rec?`<span class="pg-v">${num(rec.rm)}<small>kg</small></span><span class="pg-s">${esc(nm(rec.ex))} · 1RM estimado</span>`:`<span class="pg-v pg-vazio">—</span><span class="pg-s">Registre kg e reps no treino</span>`}</div>
+  <div class="pg-w"><span class="pg-l">${w==="power"?"HYROX Fortaleza":"Prova HYROX"}</span>${dias!=null&&dias>0?`<span class="pg-v">${dias}<small>dias</small></span><span class="pg-s">${Math.ceil(dias/7)} semanas de preparação</span>`:`<span class="pg-v pg-vazio">—</span><span class="pg-s">Defina a data da prova em Ajustes</span>`}</div>
  </div>`;
 }
 document.addEventListener("click",e=>{
@@ -2966,7 +2974,7 @@ function vPainel(v){
   <div class="btns">${ivlOnEu()?`<button class="btn sm" data-act="ivl-sync">Buscar do Garmin</button>`:""}<button class="btn sm${ivlOnEu()?" ghost":""}" data-act="imp-res" data-who="${euOuPace()}">Importar resultado</button></div></div>
  <div class="upl" id="upl-res"></div>${resDraftHTML()}
  ${progressoHTML()}
- <div class="grid">
+ <div class="grid prog-lista">${progressoCargasHTML()}
   <div class="panel wide"><div class="tool" style="margin:0 0 10px"><div><h3 style="margin:0">Avaliação da semana</h3><p class="sub" style="margin:2px 0 0">Como está o aproveitamento até agora. Toque em cada item para ver o detalhe.</p></div><button class="btn sm ghost" data-tab-go="resultados">Histórico e análise do treinador</button></div>
    <div class="aval-grid">${["pace","power"].map(w=>avalSemanaHTML(state.week,state.log,state.res,w)).join("")}</div></div>
   ${formaHTML()}${muscHTML()}
@@ -4343,7 +4351,7 @@ const descItem=i=>{if(i&&typeof i==="object"&&+i.desc)return +i.desc;const t=txt
 const SIGLAS=[[/\bKB\b/g,"kettlebell"],[/\bDB\b/g,"halter"],[/\bBB\b/g,"barra"],[/\bRDL\b/g,"terra romeno"],[/\bSL\b/g,"unilateral"],[/\buni\b/gi,"unilateral"],[/\bRIR\b|\bRPE\b|\b1RM\b/gi," "]];
 const rotRel=t=>SIGLAS.reduce((a,[r,v])=>a.replace(r,v),nm(t||"")).replace(/\([^)]*\)/g," ").replace(/\d+(?:[.,]\d+)?\s*(?:a\s*\d+\s*)?(?:[×x]\s*\d+(?:\s*a\s*\d+)?)?\s*(?:kg|km|min|mi|h|m|s|\x27|’|"|”|%|rpm|bpm|repetições|reps?|séries)?(?![a-zà-ú])/gi," ")
  .replace(/\b\d+\s*x\b/gi," ").replace(/\b(?:por (?:perna|lado|braço)|cada lado)\b/gi," ").replace(/\bz\d\b/gi," ").replace(/[\r\n•:]+/g," ").replace(/\s{2,}/g," ").trim()
- .replace(/^(?:[-–\s]|(?:de|com|a|e)\s)+/i,"").replace(/(?:\s(?:de|com|a|e|por))+$/i,"").trim().slice(0,30)||"Exercício";
+ .replace(/^(?:[-–\s]|(?:de|com|a|e)\s)+/i,"").replace(/(?:\s(?:de|com|a|e|por))+$/i,"").replace(/°/g,"").replace(/(^|\s)[\/,;]+(?=\s|$)/g," ").replace(/\s+,/g,",").replace(/\s{2,}/g," ").trim().replace(/^(.{0,30})$|^(.{0,30})\s.*$/s,(m,a,b)=>a||b||m.slice(0,30)).replace(/[,;.\s]+$/,"").replace(/(?:\s(?:de|da|do|com|a|à|e|o|em|no|na|por|ou))+$/i,"").replace(/[,;.\s]+$/,"").trim()||"Exercício";
 const durRel=s=>{s=Math.max(10,Math.round(s));return s%60?`${s}s`:`${s/60}m`};
 const repsDe=i=>{const o=i&&typeof i==="object"?i:{};return +o.reps||+((txtI(i).match(/[×x]\s*(\d+)/)||[])[1]||0)};
 const ladosDe=i=>i&&typeof i==="object"&&+i.lados>1;
@@ -4359,40 +4367,70 @@ function passoEx(i){
  const mn=+((txtI(i).match(/(\d+)\s*(?:min|\x27|’)/i)||[])[1]||0);
  return mn?{t:nome,seg:mn*60}:{t:nome,seg:60,lap:true};
 }
+/* rótulo do bloco no relógio: "Aquecimento", "Bloco A Principal", "Bloco B glúteo e posterior"…
+   (sem números: o intervals poderia ler como duração). No título com repetição ("Bloco A Principal 4x"),
+   o intervals põe o contador em cada etapa: "Bloco A Principal 1/4", "2/4"… */
+const calmaBloco=b=>/calma|desaquec|respira/i.test(b.nome||"");
+function rotuloBloco(b,k){
+ if(aqBloco(b)&&!calmaBloco(b))return "Aquecimento";
+ if(calmaBloco(b))return "Volta a calma";
+ const n=rotRel(nm(b.nome||"").replace(/^\s*(?:força|bloco)\s*\d*\s*[:\-–]?\s*/i,"").replace(/[·,;]+/g," "));
+ return `Bloco ${"ABCDEFGHIJKL"[k]||"Extra"}${n&&n!=="Exercício"?" "+n:""}`;
+}
 function etapasRelogio(s){
- const G=[],rep=(ps,n)=>G.push({n:Math.max(1,n||1),ps}),desc=t=>({t:"Descanso",seg:t});
+ const G=[],desc=t=>({t:"Descanso",seg:t});let hdr="",blk=-1,nome="",letra=0;
+ const rep=(ps,n)=>G.push({n:Math.max(1,n||1),ps,hdr,blk,nome:nome||(ps[0]&&ps[0].t.split(",")[0])||"",aq:blk>=0&&aqBloco((s.blocos||[])[blk]||{})});
  const bl=s.blocos||[];
  if(!bl.length){if(+s.min)rep([{t:rotRel(s.titulo),seg:+s.min*60}],1)}
- for(const b of bl){
+ bl.forEach((b,bi)=>{
   const md=modoDe(b),it=b.itens||[],v=+b.voltas||0;
-  if(!it.length)continue;
+  if(!it.length)return;
+  hdr=rotuloBloco(b,aqBloco(b)||calmaBloco(b)?0:letra);if(!aqBloco(b)&&!calmaBloco(b))letra++;blk=bi;nome="";
   const lista=it.map(i=>{const r=repsDe(i);return `${r?r+" ":""}${rotRel(txtI(i))}`}).join(", ").slice(0,60);
-  if(md==="emom"){rep([{t:`A cada minuto, ${lista}`,seg:60}],minBloco(b)||(v>1?v:10));continue}
-  if(md==="amrap"){rep([{t:`Máximo de voltas possível, ${lista}`,seg:(minBloco(b)||12)*60}],1);continue}
-  if(v>1||md==="circuito"){const ps=it.map(passoEx);ps.push(desc(descRel(it[it.length-1],true)));rep(ps,v||1);continue}
+  if(md==="emom"){nome="EMOM";rep([{t:`A cada minuto, ${lista}`,seg:60}],minBloco(b)||(v>1?v:10));return}
+  if(md==="amrap"){nome="AMRAP";rep([{t:`Máximo de voltas possível, ${lista}`,seg:(minBloco(b)||12)*60}],1);return}
+  if(v>1||md==="circuito"){nome=md==="superserie"||it.length===2?it.map(i=>rotRel(txtI(i))).join(" e "):it.length>1?`circuito de ${rotRel(txtI(it[0]))}`:"";const ps=it.map(passoEx);ps.push(desc(descRel(it[it.length-1],true)));rep(ps,v||1);return}
   if(md==="superserie"){
    for(let k=0;k<it.length;k+=2){const par=it.slice(k,k+2),n=Math.max(...par.map(i=>+(i&&i.series)||1));
+    nome=par.map(i=>rotRel(txtI(i))).join(" e ");
     const ps=par.map(passoEx);ps.push(desc(Math.max(...par.map(i=>descRel(i)))));rep(ps,n)}
-   continue}
+   return}
   for(const i of it){
-   const n=+(i&&i.series)||1,ps=[passoEx(i)];
+   const n=+(i&&i.series)||1,ps=[passoEx(i)];nome="";
    /* aquecimento e mobilidade sem séries: sem descanso entre os itens */
    if(n>1||descItem(i)||(!aqBloco(b)&&repsDe(i)))ps.push(desc(aqBloco(b)?(descItem(i)||30):descRel(i)));
    rep(ps,n)}
- }
+ });
+ /* entre um exercício e o próximo: etapa "Próximo: …" que termina no LAP, para ela ir ao aparelho e ajustar a carga
+    (é o minuto de preparação que o tempo real do app já conta); dentro do aquecimento não precisa */
+ const H=[];
+ G.forEach((g,k)=>{H.push(g);const nx=G[k+1];if(!nx||(g.aq&&nx.aq&&g.blk===nx.blk))return;
+  H.push({n:1,hdr:"",blk:-1,ps:[{t:`Próximo: ${nx.nome}`.replace(/^(.{0,44})$|^(.{0,44})\s.*$/s,(m,x,y)=>x||y||m.slice(0,44)).replace(/[,;\s]+$/,"").replace(/\s(?:e|de|com|na|no)$/i,""),seg:60,lap:true,prep:true}]})});
  /* tempo total igual ao do treino no app: o que falta (ajustar carga, trocar de aparelho, ritmo real)
     vai para as etapas que terminam no LAP, que são só estimativa */
- const tot=f=>G.reduce((a,g)=>a+g.n*g.ps.filter(f).reduce((x,p)=>x+p.seg,0),0);
- const alvo=(+s.min||0)*60,lap=tot(p=>p.lap),fixo=tot(p=>!p.lap);
- if(alvo&&lap&&fixo+lap<alvo){const f=Math.min(4,(alvo-fixo)/lap);G.forEach(g=>g.ps.forEach(p=>{if(p.lap)p.seg=Math.round(p.seg*f/5)*5}))}
- const L=[];
- G.forEach(g=>{const ls=g.ps.map(p=>`- ${p.lap?"Press lap ":""}${p.t} ${durRel(p.seg)}`);if(g.n>1)L.push("",`${g.n}x`,...ls,"");else L.push(...ls)});
+ const est=p=>p.lap&&!p.prep,tot=f=>H.reduce((a,g)=>a+g.n*g.ps.filter(f).reduce((x,p)=>x+p.seg,0),0);
+ const alvo=(+s.min||0)*60,lap=tot(est),fixo=tot(p=>!est(p));
+ if(alvo&&lap&&fixo+lap<alvo){const f=Math.min(4,(alvo-fixo)/lap);H.forEach(g=>g.ps.forEach(p=>{if(est(p))p.seg=Math.round(p.seg*f/5)*5}))}
+ const L=[];let ult="";
+ H.forEach(g=>{const ls=g.ps.map(p=>`- ${p.lap?"Press lap ":""}${p.t} ${durRel(p.seg)}`);
+  if(g.n>1){L.push("",`${g.hdr?g.hdr+" ":""}${g.n}x`,...ls,"");ult=g.hdr}
+  else{if(g.hdr&&g.hdr!==ult){L.push("",g.hdr);ult=g.hdr}L.push(...ls)}});
  return L.join("\n").replace(/\n{3,}/g,"\n\n").trim();
+}
+/* roteiro no topo da descrição (aparece no Garmin Connect e no intervals.icu): o treino inteiro num olhar */
+function roteiroRelogio(s){
+ let letra=0;const bl=(s.blocos||[]).filter(b=>(b.itens||[]).length);if(!bl.length)return "";
+ const nf=bl.filter(b=>!aqBloco(b)&&!calmaBloco(b)).length;
+ const linhas=bl.map(b=>{const r=rotuloBloco(b,aqBloco(b)||calmaBloco(b)?0:letra);if(!aqBloco(b)&&!calmaBloco(b))letra++;
+  const md=modoDe(b),v=+b.voltas||0;
+  const ex=(b.itens||[]).map(i=>{const d=doseTxt(i,b),t=nm(txtI(i));return `${t}${d&&!(v>1)&&!t.includes(d)?" "+d:""}`}).join(" + ");
+  return `• ${r}${v>1?` (${v} voltas)`:md==="superserie"?" (superséries)":""}: ${ex}`});
+ return `ROTEIRO · ${+s.min||0} min · ${nf} ${nf===1?"bloco":"blocos"} · esforço ${+s.rpe||0}/10\nAperte LAP ao terminar cada série; nos descansos o relógio conta sozinho. Antes de cada exercício aparece "Próximo", para ir ao aparelho e ajustar a carga.\n${linhas.join("\n")}`;
 }
 /* texto de apoio depois das etapas: linhas que o intervals poderia ler como etapa ("- ...", "3x") viram tópicos */
 const notaRel=t=>String(t||"").split("\n").map(l=>/^\s*(-|–|\d+\s*x\b)/i.test(l)?"• "+l.replace(/^\s*[-–]\s*/,""):l).join("\n");
 const itemRelogio=(w,s,data)=>({data,slot:"t",nome:nm(s.titulo),tipo:w==="power"&&/corrida|rodagem|\brun\b/i.test(s.tipo||"")&&!(s.blocos||[]).length?"Run":"WeightTraining",min:+s.min||0,
- texto:etapasRelogio(s)+"\n\n"+notaRel(textoSessao(s))});
+ texto:etapasRelogio(s)+"\n\n"+notaRel(roteiroRelogio(s).replace(/(\d)\s*x\b/gi,"$1×"))+"\n\n"+notaRel(textoSessao(s))});
 /* treino ajustado no app (editar, refazer com IA, biblioteca, troca de opção): manda de novo só aquele dia,
    para o relógio ficar igual ao app. Só dias de hoje em diante da semana atual, e só para quem tem o Garmin ligado. */
 function reenviarAjuste(slots){
