@@ -3405,7 +3405,18 @@ function baseTreino(who){
  if(!KB||!Array.isArray(KB.temas))return BASE_TREINO;
  const fonte=id=>{const f=(KB.fontes||[]).find(x=>x.id===id);return f?f.curto||f.titulo:id};
  const temas=KB.temas.filter(t=>kbPara(t,who)).map(t=>`${t.titulo.toUpperCase()} (fontes: ${(t.fontes||[]).map(fonte).join("; ")})\n${t.regras.map(r=>"- "+r).join("\n")}`);
- return `BASE DE CONHECIMENTO (versão ${KB.versao}: resumo, com palavras próprias, dos livros de educação física e ciência do treino e dos regulamentos de HYROX e CrossFit; siga estes princípios ao programar):\n${temas.join("\n")}\n${refTreinosIA(who)}`;
+ return `BASE DE CONHECIMENTO (versão ${KB.versao}: resumo, com palavras próprias, dos livros de educação física e ciência do treino e dos regulamentos de HYROX e CrossFit; siga estes princípios ao programar):\n${temas.join("\n")}\n${padroesIA(who)}\n${planosIA(who)}\n${refTreinosIA(who)}`;
+}
+/* catálogo de substituições por padrão de movimento (do mais fácil ao mais difícil); para a pace, sem o que só existe em box */
+function padroesIA(who){
+ const l=KB.padroes||[];if(!l.length)return "";
+ return `CATÁLOGO DE SUBSTITUIÇÕES (use para variar dentro do mesmo padrão, regredir ou progredir; a lista vai do mais fácil ao mais difícil${who==="pace"?"":"; \"só no box\" exige equipamento de box"}):\n`
+  +l.map(p=>`- ${p.nome}: ${p.niveis.join(" → ")}${who!=="pace"&&(p.so_box||[]).length?` | só no box: ${p.so_box.join(", ")}`:""}. ${p.regra}`).join("\n");
+}
+/* planos de temporada (fases, semana-tipo e testes) */
+function planosIA(who){
+ const l=(KB.planos||[]).filter(p=>kbPara(p,who));if(!l.length)return "";
+ return l.map(p=>`PLANO DE TEMPORADA: ${p.titulo} (siga a fase atual indicada no pedido)\n`+p.fases.map(f=>`- ${f.nome} (${f.semanas}): ${f.objetivo} Semana-tipo: ${f.semana}${f.teste?` Teste: ${f.teste}`:""}`).join("\n")).join("\n");
 }
 /* treinos-modelo para a IA: os do atleta, uma linha por treino, girando a cada semana para variar o que ela vê */
 function refTreinosIA(who){
@@ -4256,7 +4267,11 @@ function vBib(v){
   <details style="margin-top:14px"><summary class="lbl" style="cursor:pointer">Fontes e princípios (${(KB.fontes||[]).length} livros e documentos, ${(KB.temas||[]).length} temas)</summary>
    <ul style="margin:10px 0 0 18px;font-size:13px;line-height:1.5">${(KB.fontes||[]).map(x=>`<li>${esc(x.titulo)}, ${esc(x.autores||"")}${x.edicao?`, ${esc(x.edicao)}`:""}${x.ano?` (${esc(String(x.ano))})`:""}${x.ptbr?`. Em português: ${esc(x.ptbr)}`:""}</li>`).join("")}</ul>
    ${(KB.temas||[]).map(t=>`<details style="margin-top:8px"><summary style="cursor:pointer">${esc(t.titulo)}</summary><ul style="margin:6px 0 0 18px;font-size:13px;line-height:1.5">${t.regras.map(r=>`<li>${esc(r)}</li>`).join("")}</ul></details>`).join("")}
-  </details>`}`;
+  </details>
+  ${(KB.planos||[]).length?`<details style="margin-top:10px"><summary class="lbl" style="cursor:pointer">Planos de temporada (${KB.planos.length})</summary>
+   ${KB.planos.map(p=>`<h4 style="margin:12px 0 4px">${esc(p.titulo)}</h4><ul style="margin:0 0 0 18px;font-size:13px;line-height:1.5">${p.fases.map(f=>`<li><b>${esc(f.nome)}</b> (${esc(f.semanas)}): ${esc(f.objetivo)} ${esc(f.semana)}${f.teste?` <i>Teste: ${esc(f.teste)}</i>`:""}</li>`).join("")}</ul>`).join("")}</details>`:""}
+  ${(KB.padroes||[]).length?`<details style="margin-top:10px"><summary class="lbl" style="cursor:pointer">Substituições por padrão de movimento (${KB.padroes.length})</summary>
+   <ul style="margin:10px 0 0 18px;font-size:13px;line-height:1.5">${KB.padroes.map(p=>`<li><b>${esc(p.nome)}</b>: ${esc(p.niveis.join(" → "))}${(p.so_box||[]).length?`. Só no box: ${esc(p.so_box.join(", "))}`:""}. ${esc(p.regra)}</li>`).join("")}</ul></details>`:""}`}`;
 }
 async function importLib(input,nome){
  const id="upl-lib";
