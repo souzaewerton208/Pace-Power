@@ -902,9 +902,6 @@ button.pg-w{cursor:pointer} button.pg-w:disabled{cursor:default}
  --ok:#5FCB9A; --warn:#E8B04A; --bad:#FF7A6E; --water:#8C98B5; --on-ink:#0C1222; --tr-bg:#080D1A; --sel:var(--ink);
  --z1:#3A4766; --z2:#5D6B8C; --z3:#8C98B5; --z4:#C3CBDD; --z5:#F2F4F8;
 }
-/* logo sem cor: só o traço, em tinta */
-[data-visual="marinho"] .mark .pa,[data-visual="marinho"] .mark .po{color:var(--ink)}
-[data-visual="marinho"] .mark svg path{stroke:var(--ink)}[data-visual="marinho"] .mark svg rect{fill:var(--muted)}
 /* selos de zona neutros (o número diz a zona; a cor não precisa) */
 [data-visual="marinho"] .zc{background:var(--surface-2)!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--line)}
 [data-visual="marinho"] .zc small{color:var(--muted)}
@@ -943,6 +940,29 @@ button.pg-w{cursor:pointer} button.pg-w:disabled{cursor:default}
 [data-visual="marinho"] .real{border-color:var(--line);background:var(--surface-2)}[data-visual="marinho"] .real .t{color:var(--ink)}
 [data-visual="marinho"] .exec-dicas span{color:var(--ink);background:var(--surface-2)}
 [data-visual="marinho"] .sug{color:var(--muted)}
+/* modo treino no marinho (sempre escuro): cor de quem treina no nome do bloco, no foco, no anel e no botão principal */
+[data-visual="marinho"] .tr{background:#0C1222;color:#F2F4F8;--tr-c1:#141C30;--tr-c2:#1C2640;--tr-mu:#93A0BD;--tr-acc:#FF5C93}
+[data-visual="marinho"] .tr[data-who="power"]{--tr-acc:#5B9BFF}
+[data-visual="marinho"] .tr .tr-bl{color:var(--tr-acc)}
+[data-visual="marinho"] .tr-x,[data-visual="marinho"] .tr-round button,[data-visual="marinho"] .tr-acoes button{background:var(--tr-c2)}
+[data-visual="marinho"] .tr-acoes button.on{background:#F2F4F8;color:#0C1222}
+[data-visual="marinho"] .tr-hero{background:radial-gradient(120% 90% at 50% 20%,#2A3656,#141C30 60%,#0C1222)}
+[data-visual="marinho"] .tr-hero::after{background:linear-gradient(to bottom,transparent,rgba(12,18,34,.92))}
+[data-visual="marinho"] .tr-hero-d .exec-dicas span,[data-visual="marinho"] .tr-hero .play{background:rgba(12,18,34,.6)}
+[data-visual="marinho"] .tr-it{background:var(--tr-c1)}
+[data-visual="marinho"] .tr-it.foco{box-shadow:inset 0 0 0 1.5px var(--tr-acc)}
+[data-visual="marinho"] .tr-it-h .mov-mini,[data-visual="marinho"] .tr-pager button.on{background:var(--tr-c2)}
+[data-visual="marinho"] .tr-it-t .dose{background:#F2F4F8;color:#0C1222}
+[data-visual="marinho"] .tr-ok{background:var(--tr-c2);color:var(--tr-mu)}
+[data-visual="marinho"] .tr-ok[aria-pressed="true"]{background:#5FCB9A;color:#0C1222}
+[data-visual="marinho"] .tr .tr-itens .cg-row input,[data-visual="marinho"] .tr .tr-itens .cg-row select{background:var(--tr-c2)}
+[data-visual="marinho"] .tr .tr-clock.conta{color:#5FCB9A}
+[data-visual="marinho"] .tr-pe{border-top-color:#26314D}
+[data-visual="marinho"] .tr-pe-n span,[data-visual="marinho"] .tr-pager button{color:var(--tr-mu)}
+[data-visual="marinho"] .tr-pager button.on{color:#F2F4F8}
+[data-visual="marinho"] .tr .tr-nav .btn:not(.ghost){background:var(--tr-acc);color:#0C1222}
+[data-visual="marinho"] .tr .tr-nav .btn.tr-fim{background:#5FCB9A;color:#0C1222}
+[data-visual="marinho"] .tr .tr-nav .btn.ghost{border-color:#26314D}
 </style>
 </head>
 <body>
@@ -2818,7 +2838,7 @@ function renderTreino(){
  const hero=fm.e&&CAT?`<button ${heroAttr}><img src="${fotoMov(fm.e[0],0)}" alt="" decoding="async">${fm.e[4]>1?`<img class="b" src="${fotoMov(fm.e[0],1)}" alt="" decoding="async">`:""}${fm.vid?`<span class="play" aria-hidden="true">▶</span>`:""}${heroTxt}</button>`
   :fm.vid?`<button ${heroAttr}><img src="https://i.ytimg.com/vi/${fm.vid}/hqdefault.jpg" alt="" decoding="async"><span class="play" aria-hidden="true">▶</span>${heroTxt}</button>`:"";
  const C=94.25,prog=n?(x.bi+1)/n:0;
- el.innerHTML=`<div class="tr notranslate" translate="no" role="dialog" aria-modal="true" aria-label="Modo treino">
+ el.innerHTML=`<div class="tr notranslate" data-who="${x.who}" translate="no" role="dialog" aria-modal="true" aria-label="Modo treino">
   <div class="tr-top"><button class="tr-x" data-tr="sair" aria-label="Fechar o modo treino">✕</button><div>${esc(nm(x.s.titulo))}</div><span class="tr-pos">bloco ${x.bi+1} de ${n}</span></div>
   <div class="tr-corpo">
    ${hero}
@@ -2834,7 +2854,7 @@ function renderTreino(){
     ${md==="amrap"?(mb?[mb]:[8,12,15,20]).map(m=>`<button data-tr="amrap" data-n="${m}" class="${c&&c.tipo==="amrap"&&c.n===m?"on":""}">AMRAP ${m} min</button>`).join(""):""}
     <button data-tr="desc" data-n="${desc}" class="${c&&c.tipo==="desc"?"on":""}">Descanso ${segTxt(desc)}</button>
     ${c?`<button data-tr="parar">Parar</button>`:""}</div></div>
-  <div class="tr-pe"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="#1F2430" stroke-width="4"/><circle cx="20" cy="20" r="15" fill="none" stroke="#FF4F8F" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${(C*(1-prog)).toFixed(1)}" transform="rotate(-90 20 20)"/><text x="20" y="23.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#F3F5F9">${x.bi+1}/${n}</text></svg>
+  <div class="tr-pe"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" style="stroke:var(--tr-c2,#1F2430)" stroke-width="4"/><circle cx="20" cy="20" r="15" fill="none" style="stroke:var(--tr-acc,#FF4F8F)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${(C*(1-prog)).toFixed(1)}" transform="rotate(-90 20 20)"/><text x="20" y="23.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#F3F5F9">${x.bi+1}/${n}</text></svg>
    <div class="tr-pe-n"><b>${esc(nm(b.nome||"Treino"))}</b><span>${its.filter((_,j)=>x.ok[x.bi+":"+j]).length} de ${its.length} feitos</span></div>
    ${n>1?`<div class="tr-pager">${bl.map((_,j)=>`<button type="button" data-tr="ir" data-n="${j}" class="${j===x.bi?"on":""}" aria-label="Ir para o bloco ${j+1}">${j+1}</button>`).join("")}</div>`:""}</div>
   <div class="tr-nav"><button class="btn ghost" data-tr="ant" ${x.bi?"":"disabled"}>Anterior</button>${x.bi<n-1?`<button class="btn" data-tr="prox">Próximo bloco</button>`:`<button class="btn tr-fim" data-tr="fim">Concluir treino</button>`}</div></div>`;
