@@ -81,6 +81,16 @@ async function notificar(item, msg) {
 // ----- conteúdo dos lembretes -----
 const hojeBR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10); // Fortaleza, UTC−3
 const diasEntre = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+// a semana nova é montada no domingo às 19h: depois disso, os lembretes de domingo continuam com a semana que termina
+async function planoDeHoje(plano) {
+  let i = plano && plano.id ? diasEntre(plano.id, hojeBR()) : -99, novaPronta = false;
+  if (i === -1) {
+    const idAnt = new Date(Date.parse(plano.id + "T12:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
+    const ant = await ler("semanas/v2-" + idAnt).catch(() => null);
+    if (ant && Array.isArray(ant.dias)) { ant.id = idAnt; return { plano: ant, i: 6, novaPronta: true }; }
+  }
+  return { plano, i, novaPronta };
+}
 const descanso = (s) => !s || (!(+s.min) && !((s.blocos || []).length)) || /descanso|folga|repouso|\boff\b/i.test((s.titulo || "") + " " + (s.tipo || ""));
 function textoNomes(t, cfg) {
   const np = (cfg && cfg.nomes && cfg.nomes.power) || "Ewerton", na = (cfg && cfg.nomes && cfg.nomes.pace) || "Joanna";
@@ -114,9 +124,18 @@ function noite(w, dia, i, log) {
 
 async function rodar(tipo) {
   if (!vapid()) throw new Error("Chaves VAPID ausentes");
-  const [plano, cfg, lista] = await Promise.all([ler("plano/v2"), ler("config/v2"), listar("push")]);
-  if (!plano || !Array.isArray(plano.dias) || !plano.id) return { enviados: 0, motivo: "sem plano" };
-  const i = diasEntre(plano.id, hojeBR());
+  const [planoNuvem, cfg, lista] = await Promise.all([ler("plano/v2"), ler("config/v2"), listar("push")]);
+  if (!planoNuvem || !Array.isArray(planoNuvem.dias) || !planoNuvem.id) return { enviados: 0, motivo: "sem plano" };
+  const { plano, i, novaPronta } = await planoDeHoje(planoNuvem);
+  // segunda de manhã e a semana nova ainda não existe (a geração de domingo falhou): avisa para abrir o app
+  if (tipo === "manha" && i >= 7 && i <= 8) {
+    let n = 0;
+    for (const item of lista) {
+      if (!item || !item.sub || !item.sub.endpoint || item.ativo === false) continue;
+      if (await notificar(item, { title: "Semana nova", body: "A semana nova ainda não está no app. Abra o app: ele monta sozinho em 1 a 2 minutos.", tag: "pp-semana", url: "/" })) n++;
+    }
+    return { enviados: n, motivo: "semana nova faltando" };
+  }
   if (i < 0 || i >= plano.dias.length) return { enviados: 0, motivo: "hoje fora da semana do plano" };
   const log = await ler("registro/v2-" + plano.id).catch(() => null);
   const dia = plano.dias[i];
@@ -130,7 +149,7 @@ async function rodar(tipo) {
       return t && quem.length > 1 ? `${nome(w)}: ${t}` : t;
     }).filter(Boolean);
     // domingo à noite com a semana nova ainda por montar (o plano ainda é o da semana que termina)
-    if (tipo === "noite" && i === 6) linhas.push("Falta gerar a semana nova. Gere no app agora; se ninguém gerar, o app monta sozinho quando for aberto.");
+    if (tipo === "noite" && i === 6 && !novaPronta) linhas.push("A semana nova ainda não ficou pronta: o app tenta de novo às 21h30. Se preferir, gere agora em Nova semana.");
     if (!linhas.length) continue;
     const ok = await notificar(item, {
       title: tipo === "noite" ? "Registro do dia" : "Treino de hoje",
@@ -178,9 +197,9 @@ function pendenciasDia(w, i, log, agenda, avisados, agora, novos) {
 }
 async function rodarDia(enviar = true) {
   if (!vapid()) throw new Error("Chaves VAPID ausentes");
-  const [plano, cfg, lista, agenda] = await Promise.all([ler("plano/v2"), ler("config/v2"), listar("push"), ler("agenda/v2").catch(() => null)]);
-  if (!plano || !Array.isArray(plano.dias) || !plano.id) return { enviados: 0, motivo: "sem plano", lista };
-  const i = diasEntre(plano.id, hojeBR());
+  const [planoNuvem, cfg, lista, agenda] = await Promise.all([ler("plano/v2"), ler("config/v2"), listar("push"), ler("agenda/v2").catch(() => null)]);
+  if (!planoNuvem || !Array.isArray(planoNuvem.dias) || !planoNuvem.id) return { enviados: 0, motivo: "sem plano", lista };
+  const { plano, i } = await planoDeHoje(planoNuvem);
   if (i < 0 || i >= plano.dias.length) return { enviados: 0, motivo: "hoje fora da semana do plano", lista };
   const caminhoAv = "avisos/v2-" + hojeBR();
   const [log, avisados] = await Promise.all([ler("registro/v2-" + plano.id).catch(() => null), ler(caminhoAv).catch(() => null)]);
@@ -254,3 +273,5 @@ module.exports = async (req, res) => {
   }
   return res.status(405).json({ error: "Método não permitido" });
 };
+// usados também pela geração automática da semana (api/semana.js)
+module.exports.ajudantes = { tokenGoogle, ler, listar, vapid, notificar, hojeBR, diasEntre, agoraBR, BASE };

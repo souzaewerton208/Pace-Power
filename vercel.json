@@ -7,6 +7,9 @@
     { "path": "/api/lembretes?tipo=dia&h=15", "schedule": "0 18 * * *" },
     { "path": "/api/lembretes?tipo=dia&h=17", "schedule": "0 20 * * *" },
     { "path": "/api/lembretes?tipo=dia&h=19", "schedule": "0 22 * * *" },
-    { "path": "/api/lembretes?tipo=noite", "schedule": "0 23 * * *" }
+    { "path": "/api/lembretes?tipo=noite", "schedule": "0 23 * * *" },
+    { "path": "/api/semana?tipo=gerar&t=1", "schedule": "0 22 * * 0" },
+    { "path": "/api/semana?tipo=gerar&t=2", "schedule": "30 0 * * 1" },
+    { "path": "/api/semana?tipo=gerar&t=3", "schedule": "0 8 * * 1" }
   ]
 }
