@@ -85,6 +85,58 @@ const okS = (s) => {
 const okR = (r) => r === null || r === undefined || (typeof r.titulo === "string" && Array.isArray(r.passos) && Array.isArray(r.zonas) && r.zonas.length === 5);
 const valida = (w) => w && Array.isArray(w.dias) && w.dias.length === 7 && w.dias.every((d) => d && okS(d.power) && d.pace && okS(d.pace.a) && okS(d.pace.b) && okR(d.pace.corrida));
 
+// mesma conferência de tempo real (KPI) e de estrutura que o app faz antes de aceitar a semana (index.html:
+// kpiMin, faixa, estruturaPace, foraDaFaixa). Sem ela, a semana de domingo saía com treinos curtos e fracos.
+const DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+const KPI = { rep: 4, prep: 60, troca: 15 };
+function kpiItem(i) {
+  if (!i || typeof i !== "object") return null;
+  const se = +i.series || 0, re = +i.reps || 0, sg = +i.seg || 0, de = +i.desc || 0, la = Math.max(1, +i.lados || 1);
+  if (!se || (!re && !sg)) return null;
+  return { trab: se * la * (re ? re * KPI.rep : sg), desc: se * de, forca: re > 0 };
+}
+function blocoSeg(b) {
+  const it = (b.itens || []).map(kpiItem);
+  if (!it.length || it.some((x) => !x)) return null;
+  const v = Math.max(1, +b.voltas || 1);
+  return v > 1 ? v * it.reduce((a, x) => a + x.trab + x.desc + KPI.troca, 0) : it.reduce((a, x) => a + x.trab + x.desc + (x.forca ? KPI.prep : 0), 0);
+}
+function kpiMin(s) {
+  if (!s || !Array.isArray(s.blocos) || !s.blocos.length) return 0;
+  let tot = 0;
+  for (const b of s.blocos) { const x = blocoSeg(b); if (x === null) return 0; tot += x; }
+  return Math.round(tot / 60);
+}
+const faixa = (who, d) => (d === 6 ? [40, 50] : who === "pace" ? [60, 70] : null);
+const NAO_FORCA = /aquec|mobilidade|ativa[çc]|calma|respira|along|core|blindagem|cardio|condicion|resist|pliometr|salto|pot[eê]ncia|estabilidade|tend[aã]o|regenera/i;
+function foraDaFaixa(w, atual) {
+  const out = [];
+  w.dias.forEach((d, i) => {
+    const lista = [{ s: d.power, who: "power", rot: `${DIAS[i]} (power)` }, ...["a", "b"].map((o) => ({ s: d.pace[o], who: "pace", rot: `${DIAS[i]} opção ${o} (pace)` }))];
+    for (const { s, who, rot } of lista) {
+      const f = faixa(who, i); if (!f) continue;
+      const k = kpiMin(s);
+      if (!k || k < f[0] - 1 || k > f[1] + 1) out.push(`${rot}: ${k ? k + " min" : "sem os números do KPI"} (alvo ${f[0]} a ${f[1]} min)`);
+      if (who === "pace" && i < 6 && s) {
+        const B = s.blocos || [];
+        const aq = Math.round(B.filter((b) => /aquec/i.test(b.nome || "")).reduce((a, b) => a + (blocoSeg(b) || 0), 0) / 60);
+        const nf = B.filter((b) => !NAO_FORCA.test(b.nome || "") && (b.itens || []).some((x) => x && +x.reps > 0)).length;
+        if (aq > 7) out.push(`${rot}: aquecimento de ${aq} min (máximo 7 min)`);
+        if (nf < 3) out.push(`${rot}: ${nf} ${nf === 1 ? "bloco" : "blocos"} de força (mínimo 3, com nomes começando por "Força")`);
+      }
+    }
+  });
+  // domingo igual ao da semana que termina
+  const sig = (s) => (s ? (s.titulo || "") + "|" + (s.blocos || []).flatMap((b) => (b.itens || []).map((x) => (x && x.t) || "")).join(";") : "");
+  const dom = w.dias[6], ant = atual && Array.isArray(atual.dias) && atual.dias[6];
+  if (dom && ant) {
+    const velhos = [ant.power, ant.pace && ant.pace.a, ant.pace && ant.pace.b].map(sig);
+    if ([dom.power, dom.pace.a, dom.pace.b].some((s) => s && velhos.includes(sig(s)))) out.push("Domingo: igual ao domingo da semana atual (monte um domingo regenerativo novo, com outros exercícios)");
+  }
+  return out;
+}
+const correcao = (fora) => `\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min e os 3 blocos de força quando pedidos, com todos os números do KPI preenchidos.`;
+
 async function gerarSemana() {
   const inicio = Date.now(), ate = inicio + 240000; // cabe no limite de tempo da Vercel
   const plano = await ler("plano/v2");
@@ -93,7 +145,8 @@ async function gerarSemana() {
   const i = diasEntre(plano.id, hojeBR());
   if (i < 6 || (i === 6 && agoraBR() < 19 * 60 - 15)) return { motivo: "ainda não é domingo 19h", plano: plano.id };
   if (i > 8) return { motivo: "plano parado há mais de uma semana: gere no app", plano: plano.id };
-  if (await ler("semanas/v2-" + prox)) return { motivo: "semana já existe", prox };
+  const ja = await ler("semanas/v2-" + prox);
+  if (ja && Array.isArray(ja.dias)) return { motivo: "semana já existe", prox };
   const trava = await ler("gerando/v2-" + prox);
   if (trava && Date.now() - (+trava.t || 0) < 10 * 60e3) return { motivo: "um celular está gerando agora", prox };
   const ped = await ler("pedido-semana/v2-" + prox);
@@ -102,10 +155,20 @@ async function gerarSemana() {
     return { motivo: "sem pedido guardado (ninguém abriu o app de sexta a domingo)", avisados: n, prox };
   }
   await gravarDoc("gerando/v2-" + prox, { t: Date.now(), por: "servidor" });
-  let w = null, erro = "";
+  let w = null, erro = "", fora = [];
   for (let tentativa = 0; tentativa < 2 && !w && Date.now() < ate - 30000; tentativa++) {
     try { const r = await gemini(ped.prompt, ate); if (valida(r)) w = r; else erro = "formato inesperado"; }
     catch (e) { erro = e.message; }
+  }
+  // tempo real e estrutura fora das regras: pede a correção uma vez (como o app), se ainda der tempo
+  if (w) {
+    fora = foraDaFaixa(w, plano);
+    if (fora.length && Date.now() < ate - 60000) {
+      try {
+        const r2 = await gemini(ped.prompt + correcao(fora), ate);
+        if (valida(r2)) { const f2 = foraDaFaixa(r2, plano); if (f2.length <= fora.length) { w = r2; fora = f2; } }
+      } catch (e) { /* fica com a primeira versão */ }
+    }
   }
   if (!w) {
     await gravarDoc("gerando/v2-" + prox, { t: 0 }).catch(() => {});
@@ -113,7 +176,10 @@ async function gerarSemana() {
     return { motivo: "IA falhou: " + erro, avisados: n, prox };
   }
   w.id = prox; w.nome = "Semana " + (+ped.n || 0);
-  if (ped.semCorridas) w.semCorridas = true;
+  // tempo real calculado vira o "min" de cada sessão (o app faz o mesmo)
+  w.dias.forEach((d) => [d.power, d.pace.a, d.pace.b].forEach((s) => { const k = kpiMin(s); if (s && k) s.min = k; }));
+  // sem planilha, nada de corrida: a IA às vezes inventa corridas mesmo com o pedido de null
+  if (ped.semCorridas) { w.semCorridas = true; w.dias.forEach((d) => { d.pace.corrida = null; }); }
   w.dias.forEach((d) => { if (!d.pace.corrida) d.pace.corrida = null; });
   w.srv = true; // o primeiro celular que abrir confere o tempo real e guarda os aprendizados
   // guarda a semana que termina, a nova, o plano atual e a lista de semanas
@@ -127,7 +193,7 @@ async function gerarSemana() {
   await gravarDoc("semanas_lista/v2", { list: L });
   await gravarDoc("gerando/v2-" + prox, { t: 0, feito: Date.now(), por: "servidor" });
   const n = await avisarTodos("Semana nova pronta", `${w.nome} já está no app: confira os treinos de vocês.${ped.semCorridas ? " Quando a planilha de corrida chegar, envie em Nova semana." : ""}`);
-  return { ok: true, prox, nome: w.nome, segundos: Math.round((Date.now() - inicio) / 1000), avisados: n };
+  return { ok: true, prox, nome: w.nome, segundos: Math.round((Date.now() - inicio) / 1000), foraDasRegras: fora, avisados: n };
 }
 
 module.exports = async (req, res) => {
