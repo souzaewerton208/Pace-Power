@@ -3486,7 +3486,7 @@ function vNova(v){
   ${atualOk?`<div class="who-seg" role="group" aria-label="Para qual semana são as corridas"><button data-runs-alvo="atual" aria-pressed="${ra==="atual"}">${esc(nAtual)} (esta semana)</button><button data-runs-alvo="prox" aria-pressed="${ra==="prox"}">${esc(nProx)} (próxima)</button></div>`:""}
   <p class="sub">${ra==="atual"?`As corridas entram nos dias da ${esc(nAtual)}, que já está montada${temRuns?" (substituem as corridas que estão lá)":""}. Os treinos de força ${esc(doDa("pace"))} e ${esc(doDa("power"))} continuam os mesmos. Não precisa gerar semana nova.`:`Ficam guardadas para a ${esc(nProx)}: valem para quem gerar a semana, inclusive a geração automática de domingo às 19h.`}</p>
   ${runsHTML(`Corridas da ${ra==="atual"?nAtual:nProx} (Segunda a Domingo)`)}
-  ${ra==="atual"?`<div class="actions"><button class="btn" data-act="encaixar" ${state.gen.busy?"disabled":""}>Salvar corridas na ${esc(nAtual)}</button></div><div class="status" id="gst-runs">${esc(state.gen.msg||"")}</div>`:""}
+  ${ra==="atual"?`<div class="actions"><button class="btn" data-act="encaixar" ${state.gen.busy?"disabled":""}>Salvar corridas na ${esc(nAtual)}</button>${Array.isArray(state.week.corridasAnt)&&state.week.corridasAnt.length===7?`<button class="btn ghost" data-act="voltar-corridas" ${state.gen.busy?"disabled":""}>Voltar às corridas anteriores</button>`:""}</div><div class="status" id="gst-runs">${esc(state.gen.msg||"")}</div>`:""}
   ${pd&&pd.corridas?partPrevHTML(pd):""}</div>
  <h2 class="sec">${ind?`Refazer treinos ${esc(doDa(gw))}`:"Nova semana"}</h2>
  <div class="who-seg" role="group" aria-label="Para quem gerar"><button data-gen-who="ambos" aria-pressed="${gw==="ambos"}">Os dois</button><button data-gen-who="power" aria-pressed="${gw==="power"}">Só ${esc(NP())}</button><button data-gen-who="pace" aria-pressed="${gw==="pace"}">Só ${esc(NA())}</button></div>
@@ -4044,6 +4044,8 @@ Responda APENAS JSON: {"dias":[7 itens, segunda a domingo, cada um uma Corrida o
   const arr=r&&Array.isArray(r.dias)?r.dias.slice(0,7):[];
   if(arr.length!==7||!arr.every(okR))throw {code:"formato"};
   const w=state.week;
+  /* guarda as corridas de antes, para o botão "Voltar às corridas anteriores" */
+  w.corridasAnt=w.dias.map(d=>(d.pace&&d.pace.corrida)||null);
   w.dias.forEach((d,i)=>{const c=arr[i];d.pace.corrida=c&&dias[i].trim()?{...c,km:parseFloat(c.km)||0,min:parseFloat(c.min)||0,rpe:parseFloat(c.rpe)||0,zonas:c.zonas.map(z=>parseFloat(z)||0)}:null});
   if(!w.dias.some(d=>d.pace.corrida))throw {code:"formato"};
   delete w.semCorridas;savePlan();
@@ -4057,7 +4059,39 @@ Responda APENAS JSON: {"dias":[7 itens, segunda a domingo, cada um uma Corrida o
  }catch(e){
   GEN_ST.textContent=ERR(e);
  }finally{GEN_BTN.disabled=false;render()}
-}/* Geração automática: o servidor monta a semana no domingo às 19h (Fortaleza); se às 19h30 a semana nova
+}/* volta as corridas da semana aberta para as de antes do último "Salvar corridas" (os treinos de força não mudam) */
+function voltarCorridas(lista,msg){
+ const w=state.week;if(!semanaAtualAberta()||!Array.isArray(lista)||lista.length!==7)return false;
+ w.corridasAnt=w.dias.map(d=>(d.pace&&d.pace.corrida)||null); /* tocar de novo desfaz a volta */
+ w.dias.forEach((d,i)=>{d.pace.corrida=lista[i]||null});
+ if(w.dias.some(d=>d.pace.corrida))delete w.semCorridas;
+ const nc=w.dias.filter(d=>d.pace.corrida).length;
+ savePlan();aviso(msg||`Corridas anteriores de volta ✓ ${nc} corrida${nc!==1?"s":""} na ${w.nome}.`);
+ state.tab="dia";state.dia=Math.max(0,todayIdx());render();return true;
+}
+/* Recuperação única (21/12/2026): as corridas da Semana 7 foram salvas de novo por engano. As certas são as da Semana 8
+   como foi gerada, e o celular que gerou guardou uma cópia dela (semanas/v2-2026-12-28 no aparelho). Roda uma vez,
+   no celular que tiver essa cópia. */
+async function recuperarCorridas7(){
+ const A="2026-12-21",B="2026-12-28",fb=window.fb;
+ if(!fb||!fb.ready||state.readOnly||!state.connected||state.currentId!==A||state.week.id!==A)return;
+ const u=fb.user&&fb.user();if(!u||u.anonimo)return;
+ if(isoLocal(new Date())>=B)return;
+ const copia=lsGet("semanas/v2-"+B);
+ if(!copia||copia.id!==B||!Array.isArray(copia.dias)||copia.dias.length!==7||!copia.dias.some(d=>d&&d.pace&&d.pace.corrida))return;
+ try{
+  const f=await fb.get("gerando/v2-fix-corridas7").catch(()=>null);if(f&&f.feito)return;
+  const antes=copia.dias.map(d=>(d&&d.pace&&d.pace.corrida)||null);
+  const sig=l=>JSON.stringify(l.map(c=>c?[c.titulo,c.km,(c.passos||[]).join("|")]:null));
+  if(sig(antes)!==sig(state.week.dias.map(d=>(d.pace&&d.pace.corrida)||null)))
+   voltarCorridas(antes,"Corridas da Semana 7 de volta ✓ As mesmas de antes do último salvamento. Se não forem essas, toque em \"Voltar às corridas anteriores\" na aba Nova semana.");
+  /* o texto da planilha também volta (o quadro de corridas da Semana 7), se este celular guardou o original */
+  const txt=lsGet("corridas/v2-"+B);
+  if(txt&&Array.isArray(txt.dias)&&txt.dias.some(t=>String(t||"").trim()))guardarCorridas(A,Array.from({length:7},(_,i)=>String(txt.dias[i]||"")));
+  await fb.set("gerando/v2-fix-corridas7",{feito:Date.now()}).catch(()=>{});
+ }catch(e){console.error("Recuperação das corridas:",e)}
+}
+/* Geração automática: o servidor monta a semana no domingo às 19h (Fortaleza); se às 19h30 a semana nova
    ainda não existir, o primeiro celular que abrir o app monta e salva sozinho (com as corridas, se já tiverem subido) */
 async function autoSemana(){
  if(state.gen.busy||state.gen.prep||state.draft||state.readOnly||!state.connected)return;
@@ -5039,6 +5073,8 @@ view.addEventListener("click",e=>{
  if(act==="imp-lib")return pick("lib",".txt,.md,.pdf,.docx,.csv,image/*");
  if(act==="imp-runsheet")return pick("runsheet",".pdf,.txt,.csv,.docx,image/*",null,true);
  if(act==="encaixar")return encaixarCorridas();
+ if(act==="voltar-corridas"){const l=state.week.corridasAnt,n=(l||[]).filter(Boolean).length;
+  if(confirm(`Voltar às corridas de antes do último salvamento (${n} corrida${n!==1?"s":""})? Os treinos de força e as marcações não mudam.`))voltarCorridas(l);return}
  if(act==="paste-lib"){const tx=document.getElementById("paste-lib").value.trim();if(tx)importLib({text:tx},"texto colado");return}
  if(act==="paste-week"){
   const st=document.getElementById("gst");
@@ -5223,6 +5259,8 @@ async function initCloud(){
  render();
  /* troca única da Semana 8 para o lugar da 7 (dezembro de 2026); antes de tudo que depende da semana aberta */
  await corrigirSemana7();
+ /* volta única das corridas da Semana 7 salvas de novo por engano (usa a cópia guardada no celular que gerou a 8) */
+ await recuperarCorridas7();
  /* Garmin pelo intervals.icu: puxa os treinos feitos e o bem-estar sem precisar importar print */
  ivlIniciar();
  /* semana nova: o servidor monta no domingo às 19h com o pedido guardado aqui; se às 19h30 ainda faltar, o app monta */
