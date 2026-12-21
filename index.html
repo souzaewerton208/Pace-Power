@@ -4091,6 +4091,39 @@ async function recuperarCorridas7(){
   await fb.set("gerando/v2-fix-corridas7",{feito:Date.now()}).catch(()=>{});
  }catch(e){console.error("Recuperação das corridas:",e)}
 }
+/* Troca única (21/12/2026): os aquecimentos da Joanna na Semana 7 vieram de antes da regra nova (bike ergométrica).
+   Sem IA: só o cardio do aquecimento vira air bike ou remo, alternando os dias, com o mesmo tempo; o resto fica igual. */
+const AQ_TROCA=/bike|bicicleta|ergom[eé]tric|el[ií]ptic|esteira|trote|caminhad|corr(a|ida|er)|\bjog|\brun\b/i;
+function trocaAquecimento(s,novo){
+ let mudou=false;
+ ((s&&s.blocos)||[]).filter(b=>/aquec/i.test(b.nome||"")).forEach(b=>(b.itens||[]).forEach((it,k)=>{
+  const t=typeof it==="string"?it:(it&&it.t)||"";if(!AQ_TROCA.test(t)||/air ?bike|remo\b/i.test(t))return;
+  const o=typeof it==="string"?{t:it,series:1,reps:0,seg:0,desc:0}:it;
+  const min=+o.seg?Math.max(1,Math.round(+o.seg/60)):+((t.match(/(\d+)\s*(?:min|['’])/i)||[])[1]||3);
+  o.t=`${novo} ${min} min`;if(!+o.seg){o.seg=min*60;o.series=o.series||1;o.reps=0}
+  o.d=novo==="Air bike"?"Pedale em ritmo leve usando braços e pernas juntos, aumentando um pouco o ritmo no último minuto.":"Reme em ritmo leve: empurre primeiro com as pernas, depois puxe com os braços até a linha do umbigo.";
+  o.carga="peso do corpo";b.itens[k]=o;mudou=true}));
+ return mudou;
+}
+async function trocarAquecimento7(){
+ const A="2026-12-21",fb=window.fb;
+ if(!fb||!fb.ready||state.readOnly||!state.connected||state.currentId!==A||state.week.id!==A)return;
+ const u=fb.user&&fb.user();if(!u||u.anonimo)return;
+ if(isoLocal(new Date())>addDias(A,6))return;
+ try{
+  const f=await fb.get("gerando/v2-fix-aquec7").catch(()=>null);if(f&&f.feito)return;
+  /* quem tem o Garmin ligado, para o relógio receber o aquecimento novo de hoje em diante */
+  try{const j=await ivl();state.ivl.on={power:!!j.power,pace:!!j.pace};state.ivl.checado=Date.now()}catch(e){}
+  const slots=[];
+  /* alterna pela sequência dos dias trocados (não pelo dia da semana, senão os dias de corrida ficariam todos com remo) */
+  /* contagem separada para dias com e sem corrida: assim os dois aparelhos aparecem nos dois tipos de dia */
+  const n={c:0,s:1};
+  state.week.dias.forEach((d,i)=>{const g=d.pace&&d.pace.corrida?"c":"s",novo=n[g]%2?"Remo":"Air bike";let m=false;
+   ["a","b"].forEach(o=>{if(d.pace&&trocaAquecimento(d.pace[o],novo)){slots.push([i,o]);m=true}});if(m)n[g]++});
+  if(slots.length){savePlanSlots(slots);aviso(`Aquecimentos ${doDa("pace")} trocados ✓ Air bike ou remo, com o mesmo tempo, em ${new Set(slots.map(s=>s[0])).size} dias.`);render()}
+  await fb.set("gerando/v2-fix-aquec7",{feito:Date.now(),slots:slots.length}).catch(()=>{});
+ }catch(e){console.error("Troca do aquecimento:",e)}
+}
 /* Geração automática: o servidor monta a semana no domingo às 19h (Fortaleza); se às 19h30 a semana nova
    ainda não existir, o primeiro celular que abrir o app monta e salva sozinho (com as corridas, se já tiverem subido) */
 async function autoSemana(){
@@ -4419,6 +4452,32 @@ function pick(kind,accept,who,multi){const f=document.getElementById("fileIn");f
 /* a mensagem fica guardada para sobreviver quando a tela é redesenhada (ex.: sincronização com o outro aparelho) */
 const say=(id,t)=>{state.msgs=state.msgs||{};state.msgs[id]=t;const e=document.getElementById(id);if(e)e.textContent=t};
 
+/* data de uma atividade feita, nunca depois de hoje: se veio no futuro, usa a data do nome ("Corrida Ritmo ter 15/12"),
+   senão volta de 7 em 7 dias (mesmo dia da semana) até cair em hoje ou antes */
+function dataPassada(a){
+ const hoje=isoLocal(new Date());if(!a||!a.data||a.data<=hoje)return a&&a.data;
+ const m=String(`${a.titulo||""} ${a.tipo||""}`).match(/\b(\d{1,2})\/(\d{1,2})\b/);
+ if(m){const d=+m[1],mes=+m[2];if(d>=1&&d<=31&&mes>=1&&mes<=12){let y=+hoje.slice(0,4);
+  for(let k=0;k<2;k++,y--){const iso=`${y}-${String(mes).padStart(2,"0")}-${String(d).padStart(2,"0")}`;if(iso<=hoje&&!isNaN(new Date(iso+"T12:00:00")))return iso}}}
+ let x=a.data;while(x>hoje)x=addDias(x,-7);return x;
+}
+/* resultado com data no futuro na semana aberta (ex.: "Corrida Ritmo ter 15/12" lançada na terça 22/12): sai daqui,
+   desmarca o "feito" desse dia (que ainda não chegou) e vai para a data certa, se lá ainda não estiver */
+async function limparFuturos(){
+ if(!state.connected||state.readOnly||!semanaAtualAberta())return;
+ const hoje=isoLocal(new Date()),tiraDias={},desmarca={},mover=[];
+ ["power","pace"].forEach(w=>Object.entries(state.res[w]||{}).forEach(([d,l])=>{
+  const fut=(l||[]).filter(a=>a&&a.data>hoje);if(!fut.length)return;
+  state.res[w][d]=l.filter(a=>!(a&&a.data>hoje));(tiraDias[w]=tiraDias[w]||{})[d]=state.res[w][d];
+  [`${d}:${w}:treino`,...(w==="pace"?[`${d}:pace:corrida`]:[])].forEach(k=>{if(state.log.chk[k]){state.log.chk[k]=false;desmarca[k]=false}});
+  fut.forEach(a=>{const b={...a,data:dataPassada(a)};delete b.dataAjustada;mover.push([w,b])})}));
+ if(!Object.keys(tiraDias).length)return;
+ await mergeNow(pRes(),tiraDias,state.res);
+ if(Object.keys(desmarca).length)await saveLog({chk:desmarca});
+ for(const [w,b] of mover)await salvarRes({list:[b],who:w}).catch(()=>{});
+ aviso(`Resultado com data errada saiu desta semana ✓ ${mover.map(([,b])=>`${b.titulo||b.tipo||"Atividade"} foi para ${fmt(new Date(b.data+"T12:00:00"))}`).join("; ")}.`);
+ render();
+}
 /* Importar resultados */
 async function importRes(file,who){
  const id="upl-res";
@@ -4438,6 +4497,8 @@ async function importRes(file,who){
    const r=await ask(`Extraia as atividades físicas deste conteúdo (exportação ou print de relógio, Garmin, Strava, planilha de treino etc.).${input.images&&input.images.length>1?" São vários prints: se mais de um mostrar a mesma atividade (mesma data e distância), junte as informações numa só, sem duplicar.":""} Responda APENAS JSON: {"fonte":"nome do app se identificável","atividades":[{"data":"AAAA-MM-DD","tipo":"corrida, musculação, bike...","titulo":"","km":número,"tempo":"h:mm:ss ou mm:ss","pace":"m:ss por km ou vazio","fc":"FC média ou vazio","run":true se for corrida}]}. HOJE é ${DIAS[(new Date().getDay()+6)%7].toLowerCase()}, ${isoLocal(new Date())}. Se o print disser "hoje", "ontem" ou só o dia da semana (sem a data), converta para a data certa a partir de hoje; nenhuma atividade feita pode ter data depois de hoje. Se o ano não aparecer, use o ano que deixa a data mais perto de hoje, sem passar de hoje. Ignore atividades planejadas que não foram realizadas.`,input);
    list=(r&&r.atividades||[]).map(a=>({...a,data:isoDate(a.data),km:+a.km||0,run:a.run===true||RUN.test((a.tipo||"")+" "+(a.titulo||""))})).filter(a=>a.data);fonte=fonte||(r&&r.fonte)||"";}
   if(!list.length)throw {code:"vazio"};
+  /* treino feito nunca tem data no futuro: a IA às vezes lê "ter" como a próxima terça */
+  list.forEach(a=>{const f=dataPassada(a);if(f!==a.data){a.data=f;a.dataAjustada=true}});
   /* não salva direto: mostra o que foi lido e pede para confirmar em nome de quem (o relógio pode ser de outra pessoa) */
   list.forEach(a=>{a.fonte=fonte||"importado"});
   state.resDraft={list,who};say(id,"");render();
@@ -4453,7 +4514,7 @@ function resDraftHTML(){
    <button class="po" data-res-dono="power" aria-pressed="${r.who==="power"}"><i></i>${esc(NP())}</button>
   </div>
   <p class="sub" style="margin:8px 0 0">Confira a data de cada uma: é ela que liga o resultado ao dia do treino. Se estiver errada, toque nela e corrija.</p>
-  ${r.list.map((a,k)=>`<div class="row"><span><input type="date" data-res-data="${k}" value="${esc(a.data)}" max="${isoLocal(new Date())}" aria-label="Data da atividade" style="font:inherit;padding:2px 4px;margin-right:6px"> ${esc(a.titulo||a.tipo||"Atividade")}${mondayOf(a.data)!==state.week.id?` <b style="color:var(--bad)">(fora desta semana: vai para a semana de ${esc(fmt(new Date(mondayOf(a.data)+"T12:00:00")))})</b>`:""}${noOutro(a,r.who)?` <b style="color:var(--bad)">(já está em nome ${doDa(outroDe(r.who))}: ao salvar, sai de lá e fica só ${r.who==="power"?"no":"na"} ${esc(nome(r.who))})</b>`:""}</span><span>${+a.km?num((+a.km).toFixed(2))+" km":""}${a.tempo?" · "+esc(a.tempo):""}</span></div>`).join("")}
+  ${r.list.map((a,k)=>`<div class="row"><span><input type="date" data-res-data="${k}" value="${esc(a.data)}" max="${isoLocal(new Date())}" aria-label="Data da atividade" style="font:inherit;padding:2px 4px;margin-right:6px"> ${esc(a.titulo||a.tipo||"Atividade")}${a.dataAjustada?` <b style="color:var(--bad)">(a leitura deu uma data no futuro: ajustada para ${esc(fmt(new Date(a.data+"T12:00:00")))}; confira)</b>`:""}${mondayOf(a.data)!==state.week.id?` <b style="color:var(--bad)">(fora desta semana: vai para a semana de ${esc(fmt(new Date(mondayOf(a.data)+"T12:00:00")))})</b>`:""}${noOutro(a,r.who)?` <b style="color:var(--bad)">(já está em nome ${doDa(outroDe(r.who))}: ao salvar, sai de lá e fica só ${r.who==="power"?"no":"na"} ${esc(nome(r.who))})</b>`:""}</span><span>${+a.km?num((+a.km).toFixed(2))+" km":""}${a.tempo?" · "+esc(a.tempo):""}</span></div>`).join("")}
   <p class="sub" style="margin-top:10px">Vai entrar só nos resultados ${r.who==="power"?"do":"da"} <b>${esc(nome(r.who))}</b>.</p>
   <div class="actions"><button class="btn" data-act="res-salvar">Salvar em nome ${r.who==="power"?"do":"da"} ${esc(nome(r.who))}</button><button class="btn ghost" data-act="res-cancelar">Cancelar</button></div></div>`;
 }
@@ -4466,6 +4527,8 @@ function noOutro(a,who){
 /* grava a importação conferida, só no nome escolhido */
 async function salvarRes(direto){
  const id="upl-res",r=direto||state.resDraft;if(!r)return;
+ /* data digitada no futuro: não salva, pede para corrigir */
+ if(r.list.some(a=>a.data>isoLocal(new Date()))){say(id,"Tem atividade com data no futuro. Corrija a data antes de salvar.");return}
  if(!direto)state.resDraft=null;
  const {list,who}=r;
  try{
@@ -5259,8 +5322,10 @@ async function initCloud(){
  render();
  /* troca única da Semana 8 para o lugar da 7 (dezembro de 2026); antes de tudo que depende da semana aberta */
  await corrigirSemana7();
- /* volta única das corridas da Semana 7 salvas de novo por engano (usa a cópia guardada no celular que gerou a 8) */
- await recuperarCorridas7();
+ /* (recuperarCorridas7 desligada em 21/12: as corridas da Semana 7 foram conferidas com a planilha e estão certas) */
+ /* aquecimentos da Joanna desta semana: air bike ou remo (uma vez); resultado com data no futuro sai da semana */
+ await trocarAquecimento7();
+ await limparFuturos().catch(()=>{});
  /* Garmin pelo intervals.icu: puxa os treinos feitos e o bem-estar sem precisar importar print */
  ivlIniciar();
  /* semana nova: o servidor monta no domingo às 19h com o pedido guardado aqui; se às 19h30 ainda faltar, o app monta */
