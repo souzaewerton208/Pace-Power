@@ -109,6 +109,7 @@ function kpiMin(s) {
 }
 const faixa = (who, d) => (d === 6 ? [40, 50] : who === "pace" ? [60, 70] : null);
 const NAO_FORCA = /aquec|mobilidade|ativa[çc]|calma|respira|along|core|blindagem|cardio|condicion|resist|pliometr|salto|pot[eê]ncia|estabilidade|tend[aã]o|regenera/i;
+const CORRIDA_AQ = /corr(a|ida|er)|trote|esteira|caminhad|skipping|\bjog|\brun\b/i;
 function foraDaFaixa(w, atual) {
   const out = [];
   w.dias.forEach((d, i) => {
@@ -124,6 +125,9 @@ function foraDaFaixa(w, atual) {
         if (aq > 7) out.push(`${rot}: aquecimento de ${aq} min (máximo 7 min)`);
         if (nf < 3) out.push(`${rot}: ${nf} ${nf === 1 ? "bloco" : "blocos"} de força (mínimo 3, com nomes começando por "Força")`);
       }
+      // aquecimento da Joanna sem corrida: air bike ou remo, em tempo ou calorias
+      if (who === "pace" && s && (s.blocos || []).filter((b) => /aquec/i.test(b.nome || "")).some((b) => (b.itens || []).some((x) => CORRIDA_AQ.test(typeof x === "string" ? x : (x && x.t) || ""))))
+        out.push(`${rot}: aquecimento com corrida, esteira ou caminhada (troque por air bike ou remo, em tempo ou calorias)`);
     }
   });
   // domingo igual ao da semana que termina
@@ -135,7 +139,7 @@ function foraDaFaixa(w, atual) {
   }
   return out;
 }
-const correcao = (fora) => `\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min e os 3 blocos de força quando pedidos, com todos os números do KPI preenchidos.`;
+const correcao = (fora) => `\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min sem corrida (air bike ou remo, em tempo ou calorias) e os 3 blocos de força quando pedidos, com todos os números do KPI preenchidos.`;
 
 async function gerarSemana() {
   const inicio = Date.now(), ate = inicio + 240000; // cabe no limite de tempo da Vercel
