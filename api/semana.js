@@ -7,7 +7,7 @@
 // monta sozinho (a geração no celular continua como reserva).
 const { ajudantes } = require("./lembretes");
 const R = require("../regras.js"); // regras dos treinos: fonte única, a mesma do app
-const { tokenGoogle, ler, listar, vapid, notificar, hojeBR, diasEntre, agoraBR, BASE } = ajudantes;
+const { tokenGoogle, ler, listar, vapid, notificar, hojeBR, diasEntre, agoraBR, BASE, gravar, situacao } = ajudantes;
 
 const addDias = (id, n) => { const d = new Date(id + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
@@ -131,6 +131,8 @@ async function gerarSemana() {
     return { motivo: "sem pedido guardado (ninguém abriu o app de sexta a domingo)", avisados: n, prox };
   }
   await gravarDoc("gerando/v2-" + prox, { t: Date.now(), por: "servidor" });
+  // se a função for cortada no meio, fica o início sem o fim: a tela Situação do app mostra
+  await gravar("situacao/v2", { semana_ini: Date.now() }).catch(() => {});
   let w = null, erro = "", fora = [];
   // a IA às vezes esquece o domingo: entra o da semana que termina, e a correção abaixo pede um novo
   const completa = (r) => { if (r && Array.isArray(r.dias) && r.dias.length === 6) r.dias.push(JSON.parse(JSON.stringify(plano.dias[6]))); return r; };
@@ -182,8 +184,8 @@ module.exports = async (req, res) => {
   if (req.method === "GET" && q.tipo === "gerar") {
     const seg = process.env.CRON_SECRET;
     if (!seg || req.headers.authorization !== "Bearer " + seg) return res.status(401).json({ error: "Não autorizado" });
-    try { const r = await gerarSemana(); console.log("semana: " + JSON.stringify(r)); return res.json(r); }
-    catch (e) { console.log("semana falhou: " + e.message); return res.status(500).json({ error: e.message }); }
+    try { const r = await gerarSemana(); console.log("semana: " + JSON.stringify(r)); if (r.motivo !== "ainda não é domingo 19h") await situacao("semana", r.ok || /celular/.test(r.motivo || ""), r.ok ? `${r.nome || r.prox} pronta` : r.motivo); return res.json(r); }
+    catch (e) { console.log("semana falhou: " + e.message); await situacao("semana", false, e.message); return res.status(500).json({ error: e.message }); }
   }
   return res.status(405).json({ error: "Método não permitido" });
 };

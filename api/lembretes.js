@@ -172,6 +172,8 @@ async function gravar(caminho, obj) {
   const mask = Object.keys(obj).map((k) => "updateMask.fieldPaths=" + encodeURIComponent("`" + k + "`")).join("&");
   await fetch(BASE + "/" + caminho + "?" + mask, { method: "PATCH", headers: { Authorization: "Bearer " + (await tokenGoogle()), "Content-Type": "application/json" }, body: JSON.stringify({ fields }) }).catch(() => {});
 }
+// resultado de cada tarefa automática, para a tela "Situação do app" (situacao/v2)
+const situacao = (nome, ok, txt) => gravar("situacao/v2", { [nome + "_t"]: Date.now(), [nome + "_ok"]: !!ok, [nome + "_txt"]: String(txt || "").slice(0, 300) }).catch(() => {});
 function pendenciasDia(w, i, log, agenda, avisados, agora, novos) {
   const chk = (log && log.chk) || {}, linhas = [];
   // refeições: horário passou há 30 min a 3 h e ainda não foi marcada
@@ -234,8 +236,8 @@ module.exports = async (req, res) => {
   if (req.method === "GET" && (q.tipo === "manha" || q.tipo === "noite" || q.tipo === "dia")) {
     const seg = process.env.CRON_SECRET;
     if (!seg || req.headers.authorization !== "Bearer " + seg) return res.status(401).json({ error: "Não autorizado" });
-    try { const r = q.tipo === "dia" ? await rodarDia() : await rodar(q.tipo); if (r) delete r.lista; console.log("lembretes " + q.tipo + ": " + JSON.stringify(r)); return res.json(r); }
-    catch (e) { console.log("lembretes " + q.tipo + " falhou: " + e.message); return res.status(500).json({ error: e.message }); }
+    try { const r = q.tipo === "dia" ? await rodarDia() : await rodar(q.tipo); if (r) delete r.lista; console.log("lembretes " + q.tipo + ": " + JSON.stringify(r)); await situacao("lembretes", true, `${(r && r.enviados) || 0} enviados${r && r.motivo ? " (" + r.motivo + ")" : ""}`); return res.json(r); }
+    catch (e) { console.log("lembretes " + q.tipo + " falhou: " + e.message); await situacao("lembretes", false, e.message); return res.status(500).json({ error: e.message }); }
   }
 
   if (req.method === "POST") {
@@ -274,4 +276,4 @@ module.exports = async (req, res) => {
   return res.status(405).json({ error: "Método não permitido" });
 };
 // usados também pela geração automática da semana (api/semana.js)
-module.exports.ajudantes = { tokenGoogle, ler, listar, vapid, notificar, hojeBR, diasEntre, agoraBR, BASE };
+module.exports.ajudantes = { tokenGoogle, ler, listar, vapid, notificar, hojeBR, diasEntre, agoraBR, BASE, gravar, situacao };
