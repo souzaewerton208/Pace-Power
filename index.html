@@ -1616,7 +1616,7 @@ function renderSheet(){
     ${item("benchmarks","Benchmarks","Resultados dos testes e evolução")}
     ${item("exercicios","Exercícios","Como fazer, histórico e recordes de cada exercício")}
     ${item("biblioteca","Biblioteca","Treinos do treinador para usar na semana")}
-    ${item("nova","Nova semana","Montar a próxima semana com a IA")}
+    ${item("nova","Nova semana","Corridas da planilha e treinos da semana")}
     <button class="sheet-item" data-sheet="eu"><b>Quem está usando</b><span>${esc(state.eu==="power"?NP():state.eu==="pace"?NA():state.eu==="ambos"?"Os dois":"Não escolhido")} · trocar</span></button>
     <button class="sheet-item" data-sheet="conta"><b>Conta</b><span>${(()=>{const u=window.fb&&window.fb.user&&window.fb.user();return u&&!u.anonimo?esc(u.email||u.nome):"Entrar com Google para proteger os dados"})()}</span></button>`;
  if(s==="conta"){
@@ -3477,37 +3477,37 @@ document.addEventListener("input",e=>{
 });
 function vNova(v){
  const hasKey=!!getApiKey()||state.aiServer;
- const gw=state.genWho||"ambos",ind=gw!=="ambos",pd=state.partDraft;
+ /* semana desta data ainda não existe: a tela só monta ela. Já existe: a tela só muda os treinos dela.
+    Nunca há botão para gerar a semana seguinte: ela nasce sozinha no domingo às 19h. */
+ const falta=faltaSemana(),gw=falta?"ambos":genQuem(),pd=state.partDraft;
+ const alvo=alvoCorridas(),nAlvo=nomeDe(alvo),ra=runsAlvo(),atual=ra==="atual";
  /* corridas guardadas na nuvem: carrega e redesenha quando chegarem */
- const alvo=alvoCorridas();if(!state.runs||state.runs.id!==alvo)diasCorrida(alvo).then(()=>{if(state.tab==="nova")document.querySelectorAll("[data-run]").forEach((el,i)=>{if(document.activeElement!==el)el.value=state.runs.dias[i]||""})});
- const atualOk=semanaAtualAberta(),ra=runsAlvo(),nAtual=state.week.nome||"Semana atual",nProx=`Semana ${numSemana(state.week)+1}`;
- const temRuns=state.week.dias.some(d=>d.pace&&d.pace.corrida);
+ if(!state.runs||state.runs.id!==alvo)diasCorrida(alvo).then(()=>{if(state.tab==="nova"&&state.runs.id===alvoCorridas())document.querySelectorAll("[data-run]").forEach((el,i)=>{if(document.activeElement!==el)el.value=state.runs.dias[i]||""})});
+ const periodo=id=>{const f=x=>x.slice(8,10)+"/"+x.slice(5,7);return f(id)+" a "+f(addDias(id,6))};
+ const aberta=semanaAtualAberta(),ant=aberta&&Array.isArray(state.week.corridasAnt)&&state.week.corridasAnt.length===7;
  v.innerHTML=`<div class="gen"><div class="panel" style="margin-bottom:22px"><h3>Corridas da planilha ${esc(doDa("pace"))}</h3>
-  ${atualOk?`<div class="who-seg" role="group" aria-label="Para qual semana são as corridas"><button data-runs-alvo="atual" aria-pressed="${ra==="atual"}">${esc(nAtual)} (esta semana)</button><button data-runs-alvo="prox" aria-pressed="${ra==="prox"}">${esc(nProx)} (próxima)</button></div>`:""}
-  <p class="sub">${ra==="atual"?`As corridas entram nos dias da ${esc(nAtual)}, que já está montada${temRuns?" (substituem as corridas que estão lá)":""}. Os treinos de força ${esc(doDa("pace"))} e ${esc(doDa("power"))} continuam os mesmos. Não precisa gerar semana nova.`:`Ficam guardadas para a ${esc(nProx)}: valem para quem gerar a semana, inclusive a geração automática de domingo às 19h.`}</p>
-  ${runsHTML(`Corridas da ${ra==="atual"?nAtual:nProx} (Segunda a Domingo)`)}
-  ${ra==="atual"?`<div class="actions"><button class="btn" data-act="encaixar" ${state.gen.busy?"disabled":""}>Salvar corridas na ${esc(nAtual)}</button>${Array.isArray(state.week.corridasAnt)&&state.week.corridasAnt.length===7?`<button class="btn ghost" data-act="voltar-corridas" ${state.gen.busy?"disabled":""}>Voltar às corridas anteriores</button>`:""}</div><div class="status" id="gst-runs">${esc(state.gen.msg||"")}</div>`:""}
-  ${pd&&pd.corridas?partPrevHTML(pd):""}</div>
- <h2 class="sec">${ind?`Refazer treinos ${esc(doDa(gw))}`:"Nova semana"}</h2>
- <div class="who-seg" role="group" aria-label="Para quem gerar"><button data-gen-who="ambos" aria-pressed="${gw==="ambos"}">Os dois</button><button data-gen-who="power" aria-pressed="${gw==="power"}">Só ${esc(NP())}</button><button data-gen-who="pace" aria-pressed="${gw==="pace"}">Só ${esc(NA())}</button></div>
- ${ind?`<p class="lead">Refaz só os treinos ${esc(doDa(gw))} na ${esc(state.week.nome)} (semana aberta). Os treinos ${esc(doDa(gw==="power"?"pace":"power"))}, as corridas da planilha e todas as marcações continuam iguais. Para trocar um dia só, use "Refazer com IA" no cartão do dia.</p>`:""}
- <div ${ind?"hidden":""}>
- <p class="lead">Para a próxima semana: o Gemini monta a semana inteira (treinos de força de 60 a 70 min para a ${esc(NA())}, com inferiores nos dias de corrida) e salva direto na nuvem para vocês dois.</p>
+  ${fimDeSemana()?`<div class="who-seg" role="group" aria-label="Para qual semana são as corridas"><button data-runs-alvo="atual" aria-pressed="${atual}">Esta semana</button><button data-runs-alvo="prox" aria-pressed="${!atual}">Semana que vem</button></div>`:""}
+  <p class="sub"><b>${esc(nAlvo)}, de ${periodo(alvo)}.</b> ${atual?"Envie os prints e as corridas entram direto nos dias. Os treinos de força continuam os mesmos.":falta?"Envie os prints antes de montar a semana, ou depois: as corridas entram do mesmo jeito.":"As corridas ficam guardadas e entram na semana que o app monta sozinho no domingo às 19h."}</p>
+  ${runsHTML(`Corridas da ${nAlvo}`)}
+  ${atual?`<div class="actions"><button class="btn" data-act="encaixar" ${state.gen.busy?"disabled":""}>Salvar corridas</button>${ant?`<button class="btn ghost" data-act="voltar-corridas" ${state.gen.busy?"disabled":""}>Voltar às corridas anteriores</button>`:""}</div>`:""}<div class="status" id="gst-runs">${esc(state.gen.runs||"")}</div></div>
  ${!hasKey?`<div class="keybox"><div class="lbl" style="margin:0">Ativar geração com IA (Gemini)</div>
-  <p class="sub" style="margin:4px 0 0;font-size:var(--fs-sm);color:var(--muted)">Cole uma única vez sua chave gratuita do <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> (ela fica sincronizada nos dois celulares):</p>
+  <p class="sub" style="margin:4px 0 0;font-size:var(--fs-sm);color:var(--muted)">Cole uma única vez sua chave gratuita do <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>:</p>
   <div class="keybox-row"><input type="password" id="nova-apikey" placeholder="AIzaSy..."><button class="btn sm" data-act="save-key">Salvar chave</button></div></div>`:""}
- ${ra==="prox"?`<p class="sub">As corridas da ${esc(nProx)} são as do quadro acima.</p>`:`<p class="sub">As corridas que você salvar acima vão para a ${esc(nAtual)}. A ${esc(nProx)} usa as corridas guardadas para ela (troque o seletor acima para "${esc(nProx)}").</p>`}
- </div>
- <p class="lbl">${ind?`O que mudar nos treinos ${esc(doDa(gw))}?`:"O que mudar ou focar na próxima semana?"}</p>
- <textarea id="ajustes" rows="3" placeholder="${ind?"Ex.: não gostei do treino de quarta; quero mais glúteo e menos agachamento.":"Ex.: dor no joelho no búlgaro; mais SkiErg; sábado vamos viajar."}">${esc(state.ajustesTxt||"")}</textarea>
- <div class="actions"><button class="btn" id="gerar" ${state.gen.busy?"disabled":""}>${ind?`Refazer treinos ${esc(doDa(gw))}`:"Gerar próxima semana"}</button><button class="btn ghost" id="parar" ${state.gen.busy?"":"hidden"}>Parar</button></div>
+ ${falta?`<h2 class="sec">Montar a ${esc(nAlvo)}</h2>
+ <p class="lead">Semana de ${periodo(alvo)}, para os dois. Leva um ou dois minutos e já fica salva nos dois celulares.</p>`
+ :`<h2 class="sec">Mudar treinos da ${esc(state.week.nome||"semana")}</h2>
+ <div class="who-seg" role="group" aria-label="De quem são os treinos"><button data-gen-who="power" aria-pressed="${gw==="power"}">${esc(NP())}</button><button data-gen-who="pace" aria-pressed="${gw==="pace"}">${esc(NA())}</button></div>
+ <p class="lead">A ${esc(state.week.nome||"semana")} já está montada. Aqui você refaz só os treinos ${esc(doDa(gw))}; as corridas e as marcações continuam iguais. Para trocar um dia só, use "Refazer com IA" no cartão do dia.</p>`}
+ <p class="lbl">${falta?"O que mudar ou focar nesta semana? (opcional)":`O que mudar nos treinos ${esc(doDa(gw))}?`}</p>
+ <textarea id="ajustes" rows="3" placeholder="${falta?"Ex.: dor no joelho no búlgaro; mais SkiErg; sábado vamos viajar.":"Ex.: não gostei do treino de quarta; quero mais glúteo e menos agachamento."}">${esc(state.ajustesTxt||"")}</textarea>
+ <div class="actions"><button class="btn" id="gerar" ${state.gen.busy?"disabled":""}>${falta?`Montar a ${esc(nAlvo)}`:`Refazer treinos ${esc(doDa(gw))}`}</button><button class="btn ghost" id="parar" ${state.gen.busy?"":"hidden"}>Parar</button></div>
  <div class="status" id="gst">${esc(state.gen.msg||"")}</div>
- <div id="prev">${ind?(state.partDraft&&state.partDraft.who===gw&&!state.partDraft.corridas?partPrevHTML(state.partDraft):""):(state.draft?prevHTML(state.draft):"")}</div>
+ <div id="prev">${falta?(state.draft?prevHTML(state.draft):""):(pd&&pd.who===gw?partPrevHTML(pd):"")}</div>
  ${memoriaHTML()}
- <details style="margin-top:24px"><summary class="lbl" style="cursor:pointer">Ou colar semana pronta (JSON gerado no chat)</summary>
+ ${falta?`<details style="margin-top:24px"><summary class="lbl" style="cursor:pointer">Ou colar semana pronta (JSON gerado no chat)</summary>
   <textarea class="paste" id="paste-week-json" placeholder="Cole aqui o JSON da semana para carregar direto sem usar chave IA."></textarea>
   <div class="actions"><button class="btn sm ghost" data-act="paste-week">Carregar semana colada</button></div>
- </details></div>`;
+ </details>`:""}</div>`;
 }
 function prevHTML(w){return `<div class="panel" style="margin-top:16px"><h3>${esc(w.nome)}: ${esc(faseTxt(w))}</h3><p class="sub">${esc(nm(w.foco))}</p>${aprendizadosHTML(w.ajustes,w.aprendizados)}
  ${w.dias.map((x,i)=>`<div class="row"><b>${AB[i]}</b><span style="text-align:right"><span style="color:var(--power)">${esc(nm(x.power.titulo))} (${+x.power.min||0} min)</span><br><span style="color:var(--pace)">${x.pace.corrida?esc(x.pace.corrida.titulo)+` (${+x.pace.corrida.min||0} min) + `:""}${esc(nm(x.pace.a.titulo))} (${+x.pace.a.min||0} min) ou ${esc(nm(x.pace.b.titulo))} (${+x.pace.b.min||0} min)</span></span></div>`).join("")}
@@ -3787,7 +3787,6 @@ function refTreinosIA(who){
 }
 const VARIEDADE_SPEC=`VARIEDADE (obrigatório, os atletas pediram treinos mais diversificados): 1) nos acessórios, fortalecimento, core, pliometria e condicionamento, pelo menos METADE dos exercícios de cada atleta deve ser NOVA, ou seja, fora da lista EXERCÍCIOS JÁ USADOS; nenhum exercício marcado com * pode aparecer em mais de um dia da semana nova, e nenhum exercício que já apareceu em 3 semanas pode voltar agora. 2) Os levantamentos principais podem se manter dentro do bloco de 4 semanas para a carga progredir; no bloco seguinte, troque a variação (ex.: agachamento livre → frontal → búlgaro pesado). 3) Varie o aquecimento e os estímulos (força, potência, resistência muscular, engine, simulação de Hyrox) e os formatos (por séries, superséries, circuito, EMOM, AMRAP, for time, escada, intervalado, chipper), sem repetir no mesmo dia da semana o formato usado na semana atual. 4) Para trocar, use o repertório do perfil e equivalentes seguros do mesmo padrão de movimento (agachar, dobrar o quadril, empurrar, puxar, carregar, unilateral, antirrotação), sempre respeitando o que é proibido para cada atleta. 5) A biblioteca do treinador é referência: pode usar um treino dela, mas não a mesma sessão em semanas seguidas, e troque parte dos acessórios para variar.`;
 /* quanto da semana nova é novidade em relação à semana atual (0 a 100) */
-function pctNovos(nova,who){const a=exerciciosDe(nova,who),b=exerciciosDe(state.week,who);if(!a.size)return null;let n=0;a.forEach(x=>{if(!b.has(x))n++});return Math.round(n/a.size*100)}
 /* aprendizados guardados das semanas anteriores (o que funcionou, o que não funcionou) */
 function memoriaIA(who){
  const l=((state.memoria||{})[who]||[]).slice(0,10);
@@ -4001,65 +4000,87 @@ let ctl=null;
    e impede pedir de novo enquanto a primeira ainda está rodando */
 const GEN_BTN={set disabled(v){state.gen.busy=v;const e=document.getElementById("gerar");if(e)e.disabled=v}};
 const GEN_STOP={set hidden(v){const e=document.getElementById("parar");if(e)e.hidden=v}};
-const GEN_ST={set textContent(t){state.gen.msg=t;["gst","gst-runs"].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=t})}};
-const GEN_ST_MSG=()=>state.gen.msg||"";
+const GEN_ST={set textContent(t){state.gen.msg=t;const e=document.getElementById("gst");if(e)e.textContent=t}};
+/* mensagem do quadro de corridas (separada da mensagem de montar a semana) */
+const RUN_ST={set textContent(t){state.gen.runs=t;const e=document.getElementById("gst-runs");if(e)e.textContent=t}};
 /* corridas da planilha guardadas na nuvem por semana ("corridas/v2-<id>"): quem subir primeiro, qualquer um dos dois,
    fica valendo para a geração, mesmo a automática */
 async function diasCorrida(id){
  if(state.runs&&state.runs.id===id)return state.runs.dias;
- const v=await load("corridas/v2-"+id);
- state.runs={id,dias:Array.from({length:7},(_,i)=>String((v&&Array.isArray(v.dias)&&v.dias[i])||""))};
- return state.runs.dias;
+ const dias=await lerCorridas(id);
+ if(state.runs&&state.runs.id===id)return state.runs.dias; /* preenchidas enquanto carregava */
+ state.runs={id,dias};return dias;
 }
+async function lerCorridas(id){const v=await load("corridas/v2-"+id);return Array.from({length:7},(_,i)=>String((v&&Array.isArray(v.dias)&&v.dias[i])||""))}
 function guardarCorridas(id,dias){state.runs={id,dias};save("corridas/v2-"+id,{dias,t:Date.now()});
  if(id!==state.currentId){clearTimeout(pedidoTm);pedidoTm=setTimeout(()=>guardarPedidoSemana(true),8000)}}
 /* semana gerada sem as corridas: elas podem subir depois e ser encaixadas */
-const corridasPendentes=()=>!!(state.week&&state.week.semCorridas&&state.week.id===state.currentId&&!state.week.dias.some(d=>d.pace&&d.pace.corrida));
-/* para qual semana vão as corridas da planilha: a atual (salvar e ajustar a semana já montada, mesmo a automática)
-   ou a próxima (guardadas para a geração). Padrão: a atual de segunda a quinta ou quando ela ainda está sem corridas;
-   de sexta a domingo, a próxima. Ela pode trocar no seletor da aba Nova semana. */
-const semanaAtualAberta=()=>!!(state.currentId&&state.week&&state.week.id===state.currentId);
-function runsAlvo(){
- if(!semanaAtualAberta())return "prox";
- if(state.runsAlvoSel==="atual"||state.runsAlvoSel==="prox")return state.runsAlvoSel;
- if(corridasPendentes())return "atual";
- const ti=todayIdx();return ti>=0&&ti<=3?"atual":"prox";
+/* ===== Qual semana é a "de agora": sempre pelo calendário (horário de Fortaleza), nunca "a seguinte da aberta" =====
+   De segunda até domingo 18h45 é a semana desta data; depois disso, a que começa na segunda (montada no domingo às 19h). */
+function semanaAlvo(t){
+ const d=new Date((t||Date.now())-3*3600e3),k=(d.getUTCDay()+6)%7,seg=addDias(d.toISOString().slice(0,10),-k);
+ return k===6&&d.getUTCHours()*60+d.getUTCMinutes()>=18*60+45?addDias(seg,7):seg;
 }
-const alvoCorridas=()=>runsAlvo()==="atual"?state.currentId:nextId(state.currentId||state.week.id);
+const faltaSemana=()=>(state.currentId||state.week.id)<semanaAlvo();
+/* a próxima semana a nascer: a do calendário se ela está faltando; senão a seguinte (só para o pedido automático de domingo) */
+const proxId=()=>{const c=state.currentId||state.week.id,a=semanaAlvo();return a>c?a:nextId(c)};
+const nomeDe=id=>{const c=state.week.id===state.currentId?state.week:(state.weeks||[]).find(x=>x.id===state.currentId)||state.week;
+ return `Semana ${numSemana(c)+Math.round((Date.parse(id)-Date.parse(c.id))/6048e5)}`};
+const genQuem=()=>state.genWho==="power"||state.genWho==="pace"?state.genWho:state.eu==="power"?"power":"pace";
+const semanaAtualAberta=()=>!!(state.currentId&&state.week&&state.week.id===state.currentId);
+/* sexta a domingo da semana em andamento: a planilha pode ser desta semana ou da que vem */
+const fimDeSemana=()=>{const h=isoLocal(new Date());return !faltaSemana()&&h>=addDias(state.currentId||state.week.id,4)&&h<=addDias(state.currentId||state.week.id,6)};
+/* para qual semana vão as corridas: a de agora. De sexta a domingo, se ela já tem corridas, a que vem (dá para trocar na tela) */
+function runsAlvo(){
+ if(faltaSemana())return "prox";
+ if(!fimDeSemana())return "atual";
+ if(state.runsAlvoSel==="atual"||state.runsAlvoSel==="prox")return state.runsAlvoSel;
+ return semanaAtualAberta()&&!state.week.dias.some(d=>d.pace&&d.pace.corrida)?"atual":"prox";
+}
+const alvoCorridas=()=>runsAlvo()==="atual"?(state.currentId||state.week.id):proxId();
+/* sem IA (fora do ar): a corrida entra com o texto da planilha como está, para nunca deixar de salvar */
+function corridaSimples(t){
+ const km=t.match(/(\d+(?:[.,]\d+)?)\s*km\b/i),min=t.match(/(\d+)\s*min/i);
+ return {titulo:"Corrida da planilha",desc:"",km:km?parseFloat(km[1].replace(",",".")):0,min:min?+min[1]:0,rpe:0,zonas:[0,0,0,0,0],passos:t.split(/\n+/).map(x=>x.trim()).filter(Boolean),obs:""};
+}
 async function encaixarCorridas(){
- if(state.gen.busy||!semanaAtualAberta())return;
- const dias=await diasCorrida(state.currentId);
- const runs=dias.map((t,i)=>t.trim()?`${DIAS[i]}: ${t.trim()}`:null).filter(Boolean);
- if(!runs.length){GEN_ST.textContent="Preencha ou envie as corridas primeiro.";render();return}
- /* rápido: a IA só passa o texto da planilha para o formato do app (segundos, sem reler o histórico);
-    os treinos de força continuam; reorganizar a Joanna com IA fica opcional em "Só Joanna" */
- GEN_BTN.disabled=true;GEN_ST.textContent="Encaixando as corridas na semana…";render();
+ if(state.gen.busy){RUN_ST.textContent="Espere terminar o que está em andamento e toque em Salvar corridas.";return}
+ if(!semanaAtualAberta())await switchWeek(state.currentId);
+ if(!semanaAtualAberta())return;
+ const id=state.currentId,dias=[...await diasCorrida(id)];
+ if(!dias.some(t=>t.trim())){RUN_ST.textContent="Envie os prints ou escreva as corridas primeiro.";return}
+ /* a IA só passa o texto da planilha para o formato do app; os treinos de força continuam */
+ GEN_BTN.disabled=true;RUN_ST.textContent="Salvando as corridas na semana…";render();
  try{
-  const r=await geminiJson(`Transforme as corridas desta planilha semanal no formato do app, sem inventar nem mudar nada: distâncias, tempos, ritmos e zonas como estão escritos.
+  let arr=null;
+  try{
+   const r=await geminiJson(`Transforme as corridas desta planilha semanal no formato do app, sem inventar nem mudar nada: distâncias, tempos, ritmos e zonas como estão escritos.
 Paces da atleta por zona (para estimar minutos e zonas): ${state.cfg.paces.map((p,i)=>`Z${i+1} ${p||"não informado"}`).join(", ")}.
 Corridas por dia:
 ${dias.map((t,i)=>`${DIAS[i]}: ${t.trim()||"sem corrida"}`).join("\n")}
 
 Responda APENAS JSON: {"dias":[7 itens, segunda a domingo, cada um uma Corrida ou null nos dias sem corrida]}. ${CORRIDA_SPEC} Escreva em português do Brasil.`,null,null,"LOW");
-  const arr=r&&Array.isArray(r.dias)?r.dias.slice(0,7):[];
-  if(arr.length!==7||!arr.every(okR))throw {code:"formato"};
-  const w=state.week;
+   if(r&&Array.isArray(r.dias)&&r.dias.length===7&&r.dias.every(okR))arr=r.dias;
+  }catch(e){console.warn("Corridas sem a IA:",e)}
+  if(state.week.id!==id){RUN_ST.textContent="A semana mudou no meio do caminho. Toque em Salvar corridas de novo.";return}
+  const w=state.week,semIA=!arr;
   /* guarda as corridas de antes, para o botão "Voltar às corridas anteriores" */
   w.corridasAnt=w.dias.map(d=>(d.pace&&d.pace.corrida)||null);
-  w.dias.forEach((d,i)=>{const c=arr[i];d.pace.corrida=c&&dias[i].trim()?{...c,km:parseFloat(c.km)||0,min:parseFloat(c.min)||0,rpe:parseFloat(c.rpe)||0,zonas:c.zonas.map(z=>parseFloat(z)||0)}:null});
-  if(!w.dias.some(d=>d.pace.corrida))throw {code:"formato"};
+  w.dias.forEach((d,i)=>{const t=dias[i].trim(),c=t?((arr&&arr[i])||corridaSimples(t)):null;
+   d.pace.corrida=c?{...c,km:parseFloat(c.km)||0,min:parseFloat(c.min)||0,rpe:parseFloat(c.rpe)||0,zonas:c.zonas.map(z=>parseFloat(z)||0)}:null});
   delete w.semCorridas;savePlan();
   /* aviso simples se houver inferiores pesados na véspera de corrida forte */
   const forte=c=>c&&/interval|tiro|tempo|limiar|fartlek|long|progressiv|ritmo de prova/i.test(`${c.titulo} ${(c.passos||[]).join(" ")}`);
   const pesado=s=>s&&/inferior|perna|gl[uú]te|agach|posterior/i.test(`${s.titulo} ${s.tipo||""}`)&&(+s.rpe||0)>=7;
   const conflito=w.dias.map((d,i)=>i<6&&forte(w.dias[i+1].pace.corrida)&&pesado(d.pace.a)?AB[i]:null).filter(Boolean);
-  GEN_ST.textContent=`Corridas salvas ✓ ${w.dias.filter(d=>d.pace.corrida).length} corridas na ${w.nome}. Os treinos de força continuam os mesmos.`+(conflito.length?` Atenção: ${conflito.join(", ")} tem inferiores pesados na véspera de corrida forte. Se quiser, refaça em "Só ${NA()}".`:"");
-  aviso(GEN_ST_MSG());
+  const nc=w.dias.filter(d=>d.pace.corrida).length;
+  RUN_ST.textContent=`Corridas salvas ✓ ${nc} corrida${nc!==1?"s":""} na ${w.nome}.`+(semIA?" A IA não respondeu, então entraram com o texto da planilha.":"")+(conflito.length?` Atenção: ${conflito.join(", ")} tem inferiores pesados na véspera de corrida forte.`:"");
+  aviso(state.gen.runs);
   state.tab="dia";state.dia=Math.max(0,todayIdx());render();
- }catch(e){
-  GEN_ST.textContent=ERR(e);
- }finally{GEN_BTN.disabled=false;render()}
-}/* volta as corridas da semana aberta para as de antes do último "Salvar corridas" (os treinos de força não mudam) */
+ }catch(e){RUN_ST.textContent=ERR(e)}
+ finally{GEN_BTN.disabled=false;render()}
+}
+/* volta as corridas da semana aberta para as de antes do último "Salvar corridas" (os treinos de força não mudam) */
 function voltarCorridas(lista,msg){
  const w=state.week;if(!semanaAtualAberta()||!Array.isArray(lista)||lista.length!==7)return false;
  w.corridasAnt=w.dias.map(d=>(d.pace&&d.pace.corrida)||null); /* tocar de novo desfaz a volta */
@@ -4069,60 +4090,66 @@ function voltarCorridas(lista,msg){
  savePlan();aviso(msg||`Corridas anteriores de volta ✓ ${nc} corrida${nc!==1?"s":""} na ${w.nome}.`);
  state.tab="dia";state.dia=Math.max(0,todayIdx());render();return true;
 }
-/* Recuperação única (21/12/2026): as corridas da Semana 7 foram salvas de novo por engano. As certas são as da Semana 8
-   como foi gerada, e o celular que gerou guardou uma cópia dela (semanas/v2-2026-12-28 no aparelho). Roda uma vez,
-   no celular que tiver essa cópia. */
-async function recuperarCorridas7(){
- const A="2026-12-21",B="2026-12-28",fb=window.fb;
- if(!fb||!fb.ready||state.readOnly||!state.connected||state.currentId!==A||state.week.id!==A)return;
+/* A semana aberta nunca fica à frente do calendário. Se ficar (ex.: 28/12/2026, a Semana 9 foi gerada na segunda da
+   Semana 8), volta para a semana desta data, traz as marcações, os resultados e as corridas da planilha que foram parar
+   na outra, e guarda a adiantada em semanas-descartadas (a certa nasce no domingo, com os dados da semana inteira). */
+let acertando=false;
+async function acertarSemana(){
+ const fb=window.fb;if(acertando||!fb||!fb.ready||state.readOnly||!state.connected||state.gen.busy)return;
  const u=fb.user&&fb.user();if(!u||u.anonimo)return;
- if(isoLocal(new Date())>=B)return;
- const copia=lsGet("semanas/v2-"+B);
- if(!copia||copia.id!==B||!Array.isArray(copia.dias)||copia.dias.length!==7||!copia.dias.some(d=>d&&d.pace&&d.pace.corrida))return;
+ const A=semanaAlvo();if(!state.currentId||state.currentId<=A)return;
+ acertando=true;
  try{
-  const f=await fb.get("gerando/v2-fix-corridas7").catch(()=>null);if(f&&f.feito)return;
-  const antes=copia.dias.map(d=>(d&&d.pace&&d.pace.corrida)||null);
-  const sig=l=>JSON.stringify(l.map(c=>c?[c.titulo,c.km,(c.passos||[]).join("|")]:null));
-  if(sig(antes)!==sig(state.week.dias.map(d=>(d.pace&&d.pace.corrida)||null)))
-   voltarCorridas(antes,"Corridas da Semana 7 de volta ✓ As mesmas de antes do último salvamento. Se não forem essas, toque em \"Voltar às corridas anteriores\" na aba Nova semana.");
-  /* o texto da planilha também volta (o quadro de corridas da Semana 7), se este celular guardou o original */
-  const txt=lsGet("corridas/v2-"+B);
-  if(txt&&Array.isArray(txt.dias)&&txt.dias.some(t=>String(t||"").trim()))guardarCorridas(A,Array.from({length:7},(_,i)=>String(txt.dias[i]||"")));
-  await fb.set("gerando/v2-fix-corridas7",{feito:Date.now()}).catch(()=>{});
- }catch(e){console.error("Recuperação das corridas:",e)}
-}
-/* Troca única (21/12/2026): os aquecimentos da Joanna na Semana 7 vieram de antes da regra nova (bike ergométrica).
-   Sem IA: só o cardio do aquecimento vira air bike ou remo, alternando os dias, com o mesmo tempo; o resto fica igual. */
-const AQ_TROCA=/bike|bicicleta|ergom[eé]tric|el[ií]ptic|esteira|trote|caminhad|corr(a|ida|er)|\bjog|\brun\b/i;
-function trocaAquecimento(s,novo){
- let mudou=false;
- ((s&&s.blocos)||[]).filter(b=>/aquec/i.test(b.nome||"")).forEach(b=>(b.itens||[]).forEach((it,k)=>{
-  const t=typeof it==="string"?it:(it&&it.t)||"";if(!AQ_TROCA.test(t)||/air ?bike|remo\b/i.test(t))return;
-  const o=typeof it==="string"?{t:it,series:1,reps:0,seg:0,desc:0}:it;
-  const min=+o.seg?Math.max(1,Math.round(+o.seg/60)):+((t.match(/(\d+)\s*(?:min|['’])/i)||[])[1]||3);
-  o.t=`${novo} ${min} min`;if(!+o.seg){o.seg=min*60;o.series=o.series||1;o.reps=0}
-  o.d=novo==="Air bike"?"Pedale em ritmo leve usando braços e pernas juntos, aumentando um pouco o ritmo no último minuto.":"Reme em ritmo leve: empurre primeiro com as pernas, depois puxe com os braços até a linha do umbigo.";
-  o.carga="peso do corpo";b.itens[k]=o;mudou=true}));
- return mudou;
-}
-async function trocarAquecimento7(){
- const A="2026-12-21",fb=window.fb;
- if(!fb||!fb.ready||state.readOnly||!state.connected||state.currentId!==A||state.week.id!==A)return;
- const u=fb.user&&fb.user();if(!u||u.anonimo)return;
- if(isoLocal(new Date())>addDias(A,6))return;
- try{
-  const f=await fb.get("gerando/v2-fix-aquec7").catch(()=>null);if(f&&f.feito)return;
-  /* quem tem o Garmin ligado, para o relógio receber o aquecimento novo de hoje em diante */
-  try{const j=await ivl();state.ivl.on={power:!!j.power,pace:!!j.pace};state.ivl.checado=Date.now()}catch(e){}
-  const slots=[];
-  /* alterna pela sequência dos dias trocados (não pelo dia da semana, senão os dias de corrida ficariam todos com remo) */
-  /* contagem separada para dias com e sem corrida: assim os dois aparelhos aparecem nos dois tipos de dia */
-  const n={c:0,s:1};
-  state.week.dias.forEach((d,i)=>{const g=d.pace&&d.pace.corrida?"c":"s",novo=n[g]%2?"Remo":"Air bike";let m=false;
-   ["a","b"].forEach(o=>{if(d.pace&&trocaAquecimento(d.pace[o],novo)){slots.push([i,o]);m=true}});if(m)n[g]++});
-  if(slots.length){savePlanSlots(slots);aviso(`Aquecimentos ${doDa("pace")} trocados ✓ Air bike ou remo, com o mesmo tempo, em ${new Set(slots.map(s=>s[0])).size} dias.`);render()}
-  await fb.set("gerando/v2-fix-aquec7",{feito:Date.now(),slots:slots.length}).catch(()=>{});
- }catch(e){console.error("Troca do aquecimento:",e)}
+  const plano=await fb.get(P_PLAN);if(!plano||!(plano.id>A)||!valid(plano))return;
+  /* trava: os dois celulares não fazem o acerto ao mesmo tempo */
+  const tr=await fb.get("gerando/v2-acerto").catch(()=>null);if(tr&&Date.now()-(+tr.t||0)<3*60e3)return;
+  await fb.set("gerando/v2-acerto",{t:Date.now()});
+  const lista=await fb.get(P_WEEKS),L0=((lista&&lista.list)||[]).filter(x=>x&&x.id);
+  const futuras=[...new Set([plano.id,...L0.map(x=>x.id).filter(id=>id>A)])].sort();
+  const semA=await fb.get("semanas/v2-"+A);
+  let nova=semA&&valid(semA)?semA:null;
+  if(!nova){nova=JSON.parse(JSON.stringify(plano));nova.nome=`Semana ${numSemana(plano)-Math.round((Date.parse(plano.id)-Date.parse(A))/6048e5)}`}
+  nova.id=A;
+  const obj=x=>x&&typeof x==="object"&&!Array.isArray(x),ti=Math.round((Date.parse(isoLocal(new Date()))-Date.parse(A))/864e5);
+  const log=(await fb.get("registro/v2-"+A))||{},r0=(await fb.get("resultados/v2-"+A))||{},res={pace:{...(r0.pace||{})},power:{...(r0.power||{})}};
+  let corr=(await fb.get("corridas/v2-"+A))||{},mexeu=false;
+  const temTexto=c=>!!c&&Array.isArray(c.dias)&&c.dias.some(t=>String(t||"").trim());
+  /* uma cópia de tudo antes de mexer: se a cópia falhar, nada é alterado */
+  for(const B of futuras){
+   const [s,lg,rs]=await Promise.all(["semanas/v2-","registro/v2-","resultados/v2-"].map(p=>fb.get(p+B)));
+   await fb.set("semanas-descartadas/v2-"+B+"-"+Date.now(),{semana:B===plano.id?plano:s||{},registro:lg||{},resultados:rs||{},descartada:Date.now()});
+   /* marcações feitas na semana errada, só dos dias que já chegaram; o que já estava na semana certa vale mais */
+   Object.entries(lg||{}).forEach(([k,v])=>{if(!obj(v))return;const m=Object.fromEntries(Object.entries(v).filter(([c])=>parseInt(c)<=ti));if(Object.keys(m).length)log[k]={...m,...(obj(log[k])?log[k]:{})}});
+   ["pace","power"].forEach(w=>Object.values((rs&&rs[w])||{}).flat().forEach(a=>{const d=a&&a.data?Math.round((Date.parse(a.data)-Date.parse(A))/864e5):-1;
+    if(d<0||d>6)return;const cur=res[w][d]||[];if(!cur.some(y=>resKey(y)===resKey(a)))res[w][d]=[...cur,a]}));
+  }
+  /* o print lido com a semana errada aberta foi guardado nela ou na seguinte: vale o mais recente */
+  const idsCorr=[...new Set([...futuras,nextId(futuras[futuras.length-1])])];
+  for(const B of idsCorr){const c=await fb.get("corridas/v2-"+B);if(temTexto(c)&&(!temTexto(corr)||(+c.t||0)>(+corr.t||0))){corr=c;mexeu=true}}
+  await fb.set("semanas/v2-"+A,nova);
+  await fb.set("registro/v2-"+A,log);
+  await fb.set("resultados/v2-"+A,res);
+  if(mexeu)await fb.set("corridas/v2-"+A,{dias:corr.dias,t:Date.now()});
+  await fb.set(P_PLAN,nova);
+  const L=L0.filter(x=>x.id<A);L.push({id:A,nome:nova.nome});L.sort((a,b)=>a.id.localeCompare(b.id));
+  await fb.set(P_WEEKS,{list:L});
+  /* esvazia (em vez de apagar) para a cópia velha dos celulares não voltar */
+  for(const B of futuras){
+   await fb.set("semanas/v2-"+B,{apagada:true});await fb.set("registro/v2-"+B,{});await fb.set("resultados/v2-"+B,{pace:{},power:{}});
+   await fb.set("pedido-semana/v2-"+B,{apagado:true}).catch(()=>{});await fb.set("gerando/v2-"+B,{t:0}).catch(()=>{});
+  }
+  for(const B of idsCorr)await fb.set("corridas/v2-"+B,{dias:["","","","","","",""],t:0});
+  await fb.set("gerando/v2-acerto",{t:0,feito:Date.now()}).catch(()=>{});
+  state.week=nova;state.currentId=A;state.weeks=L;state.hist=null;state.runs=null;state.draft=null;state.partDraft=null;pedidoT=0;
+  lsSet(P_PLAN,nova);lsSet("semanas/v2-"+A,nova);applyLog(log);state.res=res;lsSet(pLog(),state.log);lsSet(pRes(),res);bindWeekWatchers();
+  state.dia=Math.max(0,todayIdx());render();
+  aviso(`${nova.nome} de volta ✓ A semana adiantada saiu do app.`);
+  /* tira do relógio os treinos da semana adiantada, se algum foi enviado */
+  (async()=>{try{const j=await ivl();for(const w of ["power","pace"])if(j[w])for(const B of futuras)await ivl({acao:"enviar",who:w,treinos:[],de:B,ate:addDias(B,6)})}catch(e){}})();
+  /* print já lido e semana ainda sem corridas: entram agora */
+  if(temTexto(corr)&&!nova.dias.some(d=>d.pace.corrida))await encaixarCorridas();
+ }catch(e){console.error("Acerto da semana:",e);fb.set("gerando/v2-acerto",{t:0}).catch(()=>{})}
+ finally{acertando=false}
 }
 /* Geração automática: o servidor monta a semana no domingo às 19h (Fortaleza); se às 19h30 a semana nova
    ainda não existir, o primeiro celular que abrir o app monta e salva sozinho (com as corridas, se já tiverem subido) */
@@ -4130,9 +4157,12 @@ async function autoSemana(){
  if(state.gen.busy||state.gen.prep||state.draft||state.readOnly||!state.connected)return;
  const u=window.fb&&window.fb.user&&window.fb.user();if(!u||u.anonimo)return;
  if(!state.currentId||state.week.id!==state.currentId||!valid(state.week))return;
- const prox=nextId(state.currentId);
- if((state.weeks||[]).some(x=>x.id===prox))return;
- if(Date.now()<Date.parse(addDias(state.currentId,6)+"T19:30:00-03:00"))return;
+ if(!faltaSemana())return;
+ const prox=proxId();
+ if(Date.now()<Date.parse(addDias(prox,-1)+"T19:30:00-03:00"))return;
+ /* a semana já está na nuvem, mas não virou a atual (o servidor parou no meio): é só abrir ela */
+ const pronta=await window.fb.get("semanas/v2-"+prox).catch(()=>null);
+ if(pronta&&pronta.id===prox&&valid(pronta)){await window.fb.set(P_PLAN,pronta).catch(()=>{});return}
  /* trava: os dois celulares não geram ao mesmo tempo */
  const tr=await window.fb.get("gerando/v2-"+prox).catch(()=>null);
  if(tr&&Date.now()-(+tr.t||0)<15*60e3)return;
@@ -4155,8 +4185,8 @@ async function guardarPedidoSemana(forcar){
  if(state.gen.busy||state.gen.prep||state.readOnly||!state.connected)return;
  const u=window.fb&&window.fb.user&&window.fb.user();if(!u||u.anonimo)return;
  if(!state.currentId||state.week.id!==state.currentId||!valid(state.week))return;
+ if(faltaSemana())return;
  const prox=nextId(state.currentId);
- if((state.weeks||[]).some(x=>x.id===prox))return;
  if(Date.now()>=Date.parse(addDias(state.currentId,6)+"T19:00:00-03:00"))return;
  if(!forcar&&Date.now()-pedidoT<30*60e3)return;
  pedidoT=Date.now();
@@ -4165,63 +4195,6 @@ async function guardarPedidoSemana(forcar){
   if(prompt.length>900000)return;
   await window.fb.set("pedido-semana/v2-"+prox,{id:prox,n,prompt,semCorridas:!runs.length,t:Date.now()});
  }catch(e){pedidoT=0}
-}
-/* Correção única (21/12/2026): o servidor montou a Semana 7 (21/12) fraca e com corridas inventadas; para salvar as
-   corridas da planilha, a Semana 8 (28/12) foi gerada e virou a semana aberta. A Semana 8 (a boa, com as corridas) vai
-   para o lugar da 7: mesmos treinos nas datas de 21/12, com as marcações, resultados e corridas juntos; os documentos de
-   28/12 somem para a semana nova de domingo nascer limpa. Roda uma vez, no primeiro celular logado que abrir o app
-   (depois disso o plano já é o de 21/12 e a condição não bate mais). A 7 do servidor fica guardada em semanas-descartadas. */
-async function corrigirSemana7(){
- const A="2026-12-21",B="2026-12-28",fb=window.fb;
- if(!fb||!fb.ready||state.readOnly||!state.connected)return;
- const u=fb.user&&fb.user();if(!u||u.anonimo)return;
- if(isoLocal(new Date())>=B)return;
- try{
-  const [plano,semA]=await Promise.all([fb.get(P_PLAN),fb.get("semanas/v2-"+A)]);
-  if(!plano||plano.id!==B||!/\b8\b/.test(plano.nome||"")||!valid(plano))return;
-  if(!semA||!/\b7\b/.test(semA.nome||""))return;
-  /* trava: os dois celulares não fazem a troca ao mesmo tempo */
-  const tr=await fb.get("gerando/v2-fix-semana7").catch(()=>null);
-  if(tr&&Date.now()-(+tr.t||0)<3*60e3)return;
-  await fb.set("gerando/v2-fix-semana7",{t:Date.now()}).catch(()=>{});
-  const [rA,rB,resA,resB,corB,lista,mem]=await Promise.all(["registro/v2-"+A,"registro/v2-"+B,"resultados/v2-"+A,"resultados/v2-"+B,"corridas/v2-"+B,P_WEEKS,"aprendizados/v2"].map(p=>fb.get(p).catch(()=>null)));
-  await fb.set("semanas-descartadas/v2-"+A+"-servidor",{...semA,descartada:Date.now()}).catch(()=>{});
-  const nova=JSON.parse(JSON.stringify(plano));nova.id=A;nova.nome="Semana 7";delete nova.srv;
-  if(nova.dias.some(d=>d.pace&&d.pace.corrida))delete nova.semCorridas;
-  /* marcações: as da 7 e as feitas na 8 (a 8 vale quando as duas marcaram a mesma coisa) */
-  const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
-  const log={...(rA||{})};Object.entries(rB||{}).forEach(([k,v])=>{log[k]=obj(v)&&obj(log[k])?{...log[k],...v}:v});
-  const res={pace:{...((resA&&resA.pace)||{})},power:{...((resA&&resA.power)||{})}};
-  ["pace","power"].forEach(w=>Object.entries((resB&&resB[w])||{}).forEach(([d,l])=>{const cur=res[w][d]||[];res[w][d]=[...cur,...(l||[]).filter(x=>!cur.some(y=>resKey(y)===resKey(x)))]}));
-  await fb.set("semanas/v2-"+A,nova);
-  await fb.set(P_PLAN,nova);
-  if(rB)await fb.set("registro/v2-"+A,log);
-  if(resB)await fb.set("resultados/v2-"+A,res);
-  if(corB&&Array.isArray(corB.dias))await fb.set("corridas/v2-"+A,{dias:corB.dias,t:Date.now()});
-  const L=((lista&&Array.isArray(lista.list))?lista.list:[]).filter(x=>x&&x.id&&x.id!==B&&x.id!==A);
-  L.push({id:A,nome:"Semana 7"});L.sort((a,b)=>a.id.localeCompare(b.id));
-  await fb.set(P_WEEKS,{list:L});
-  if(mem)await fb.set("aprendizados/v2",{power:(mem.power||[]).map(x=>x&&x.s==="Semana 8"?{...x,s:"Semana 7"}:x),pace:(mem.pace||[]).map(x=>x&&x.s==="Semana 8"?{...x,s:"Semana 7"}:x)}).catch(()=>{});
-  /* documentos de 28/12: apaga (ou esvazia, se a nuvem não deixar apagar) */
-  const vazio={["semanas/v2-"+B]:{apagada:true},["registro/v2-"+B]:{},["resultados/v2-"+B]:{pace:{},power:{}},["corridas/v2-"+B]:{dias:["","","","","","",""],t:0},["analises/v2-"+B]:{},["pedido-semana/v2-"+B]:{apagado:true},["gerando/v2-"+B]:{t:0}};
-  for(const [p,v] of Object.entries(vazio)){try{await fb.del(p)}catch(e){await fb.set(p,v).catch(()=>{})}}
-  await fb.set("gerando/v2-fix-semana7",{t:0,feito:Date.now()}).catch(()=>{});
-  /* este celular passa a mostrar a Semana 7 nova */
-  state.week=nova;state.currentId=A;state.weeks=L;state.hist=null;state.runs=null;state.draft=null;state.partDraft=null;
-  lsSet(P_PLAN,nova);applyLog(log);state.res=res;lsSet(pLog(),state.log);lsSet(pRes(),state.res);bindWeekWatchers();
-  state.dia=Math.max(0,todayIdx());state.tab="dia";render();
-  aviso("Semana corrigida ✓ Os treinos da Semana 8 (com as corridas) agora são a Semana 7, de 21/12 a 27/12.");
-  /* relógio: tira o que foi para 28/12 em diante e manda a semana certa de hoje até domingo */
-  try{
-   const j=await ivl();state.ivl.on={power:!!j.power,pace:!!j.pace};state.ivl.checado=Date.now();
-   const ti=Math.max(0,todayIdx());
-   for(const w of ["power","pace"]){if(!state.ivl.on[w])continue;
-    await ivl({acao:"enviar",who:w,treinos:[],de:B,ate:addDias(B,6)}).catch(()=>{});
-    const lista2=[];nova.dias.forEach((_,i)=>{if(i<ti)return;const s=sessaoRelogio(w,i);if(!descanso(s))lista2.push(itemRelogio(w,s,addDias(A,i)))});
-    if(lista2.length)await ivl({acao:"enviar",who:w,treinos:lista2,de:addDias(A,ti),ate:addDias(A,6)}).catch(()=>{});
-   }
-  }catch(e){}
- }catch(e){console.error("Correção da semana 7:",e);fb.set("gerando/v2-fix-semana7",{t:0}).catch(()=>{})}
 }
 /* semana montada pelo servidor: o primeiro celular que abrir confere o tempo real (KPI), guarda os aprendizados e avisa */
 function finalizarSemanaServidor(){
@@ -4237,8 +4210,9 @@ function finalizarSemanaServidor(){
 }
 /* pedido completo da semana nova (o mesmo texto serve para gerar aqui ou no servidor, no domingo às 19h) */
 async function promptSemana(ajustesTxt){
- const n=(parseInt((state.week.nome||"").replace(/\D/g,""))||1)+1;
- const runs=(await diasCorrida(nextId(state.week.id))).map((t,i)=>t.trim()?`${DIAS[i]}: ${t.trim()}`:null).filter(Boolean);
+ /* a data e o número ficam decididos aqui, antes da IA: se a semana aberta mudar durante a geração, não pula mais uma */
+ const id=proxId(),nome=nomeDe(id),n=numSemana({nome});
+ const runs=(state.runs&&state.runs.id===id?state.runs.dias:await lerCorridas(id)).map((t,i)=>t.trim()?`${DIAS[i]}: ${t.trim()}`:null).filter(Boolean);
  /* ciclo de evolução: histórico das últimas semanas, memória do treinador e análise da semana */
  let analiseAnterior="";try{analiseAnterior=await contextoEvolucao()}catch(e){}
  const prompt=`Você é treinador chefe de alta performance, especialista em periodização híbrida com a metodologia HWPO (Hard Work Pays Off). Programe a semana de dois atletas, de segunda a domingo, com o domingo regenerativo. Use os marcadores {power} e {pace} quando precisar citar os atletas no texto, nunca nomes.
@@ -4278,22 +4252,31 @@ Biblioteca de treinos do treinador (pode usar e adaptar estes treinos, ajustando
 ${libForPrompt()}
 Ajustes pedidos: ${ajustesTxt||"nenhum"}
 
-Responda APENAS com um objeto JSON: {"id":"${nextId(state.week.id)}","nome":"Semana ${n}","fase":"fase da semana: copie o texto da fase do bloco de força indicado acima, exatamente como está (português claro, sem siglas como RPE ou RIR, sem a palavra reps)","foco":"1 frase em português claro, sem siglas em inglês","ajustes":"1 a 3 frases dizendo o que mudou nesta semana por causa dos dados da EVOLUÇÃO e da MEMÓRIA","aprendizados":{"power":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o power"],"pace":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o pace"]},"dias":[7 itens, segunda a domingo]}. Cada dia: {"nota":"texto curto ou vazio","power":Sessao,"pace":{"corrida":Corrida ou null,"a":Sessao,"b":Sessao}}. ${SESSAO_SPEC}. Corrida: {"titulo","desc":"1 frase sobre o objetivo","km":número,"min":número estimado,"rpe":1-10,"zonas":[5 números de minutos],"passos":[textos curtos com a zona, sem paces],"obs"}. Todo exercício de musculação, funcional ou estação deve ter "d". Transcreva as corridas da planilha fielmente nos passos. Escreva em português do Brasil e cite zonas como Z1, Z2 etc.`;
- return {prompt,n,runs};
+Responda APENAS com um objeto JSON: {"id":"${id}","nome":"${nome}","fase":"fase da semana: copie o texto da fase do bloco de força indicado acima, exatamente como está (português claro, sem siglas como RPE ou RIR, sem a palavra reps)","foco":"1 frase em português claro, sem siglas em inglês","ajustes":"1 a 3 frases dizendo o que mudou nesta semana por causa dos dados da EVOLUÇÃO e da MEMÓRIA","aprendizados":{"power":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o power"],"pace":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o pace"]},"dias":[7 itens, segunda a domingo]}. Cada dia: {"nota":"texto curto ou vazio","power":Sessao,"pace":{"corrida":Corrida ou null,"a":Sessao,"b":Sessao}}. ${SESSAO_SPEC}. Corrida: {"titulo","desc":"1 frase sobre o objetivo","km":número,"min":número estimado,"rpe":1-10,"zonas":[5 números de minutos],"passos":[textos curtos com a zona, sem paces],"obs"}. Todo exercício de musculação, funcional ou estação deve ter "d". Transcreva as corridas da planilha fielmente nos passos. Escreva em português do Brasil e cite zonas como Z1, Z2 etc.`;
+ return {prompt,n,runs,id,nome};
 }
 async function gerar(auto){
  if(state.gen.busy)return;
- if(!auto&&state.genWho&&state.genWho!=="ambos")return gerarParte(state.genWho);
- /* semana atual ainda no começo: gerar a próxima agora troca a semana aberta dos dois (foi assim que a Semana 8
-    nasceu no lugar da 7 só para colocar as corridas). Para corridas, o caminho é "Salvar corridas na semana". */
- if(!auto&&semanaAtualAberta()){const ti=todayIdx();
-  if(ti>=0&&ti<5&&!confirm(`A ${state.week.nome} ainda está em andamento (vai até domingo). Gerar a Semana ${numSemana(state.week)+1} agora troca a semana aberta do app para ela.\n\nPara só colocar as corridas da planilha na ${state.week.nome}, cancele e use "Salvar corridas na ${state.week.nome}" no quadro de corridas.\n\nGerar a próxima semana mesmo assim?`))return}
+ /* a semana desta data já existe: só dá para refazer os treinos dela, nunca criar a seguinte */
+ if(!faltaSemana()){if(!auto)return gerarParte(genQuem());return}
+ if(!auto){
+  if(!semanaAtualAberta())await switchWeek(state.currentId);
+  if(!semanaAtualAberta())return;
+  const prox=proxId(),fb=window.fb;
+  if(fb&&fb.ready&&state.connected){
+   const tr=await fb.get("gerando/v2-"+prox).catch(()=>null);
+   if(tr&&Date.now()-(+tr.t||0)<5*60e3){GEN_ST.textContent="A semana já está sendo montada (pelo servidor ou pelo outro celular). Ela aparece aqui sozinha em 1 a 2 minutos.";return}
+   await fb.set("gerando/v2-"+prox,{t:Date.now()}).catch(()=>{});
+  }
+ }
  const btn=GEN_BTN,stop=GEN_STOP,st=GEN_ST;
  /* ciclo de evolução: histórico, memória do treinador e análise da semana */
  if(state.gen.prep)return;state.gen.prep=true;st.textContent="Lendo o histórico das últimas semanas…";
- let P;try{P=await promptSemana(((document.getElementById("ajustes")||{}).value||"").trim())}catch(e){st.textContent="Não deu para ler o histórico agora. Tente de novo.";return}finally{state.gen.prep=false}
- const {prompt,n,runs}=P;
+ let P;try{P=await promptSemana(((document.getElementById("ajustes")||{}).value||"").trim())}catch(e){st.textContent="Não deu para ler o histórico agora. Tente de novo.";if(!auto&&window.fb&&window.fb.ready)window.fb.set("gerando/v2-"+proxId(),{t:0}).catch(()=>{});return}finally{state.gen.prep=false}
+ const {prompt,runs}=P,solta=()=>{if(!auto&&window.fb&&window.fb.ready)window.fb.set("gerando/v2-"+P.id,{t:0}).catch(()=>{})};
  btn.disabled=true;stop.hidden=false;st.textContent="Montando a semana com o Gemini. Pode levar um ou dois minutos…";ctl=new AbortController();
+ /* tela acesa: com ela apagada o celular corta a conexão e a semana não sai */
+ let wl=null;try{if(!auto&&navigator.wakeLock)wl=await navigator.wakeLock.request("screen")}catch(e){}
  const checar=w=>{
   const semDom=!!(w&&Array.isArray(w.dias)&&w.dias.length===6);
   if(!valid(w))throw {code:"formato"};
@@ -4303,12 +4286,16 @@ async function gerar(auto){
  };
  try{
   const {out:w,fora}=await iaComKPI(prompt,ctl.signal,checar,k=>{st.textContent=`Ajustando o tempo real de ${k} ${k>1?"sessões":"sessão"} (segunda passada)…`});
-  w.id=nextId(state.week.id);w.nome=`Semana ${n}`;
+  w.id=P.id;w.nome=P.nome;
+  /* outro celular ou o servidor salvou esta semana enquanto a IA pensava: vale a que já está lá */
+  const ja=window.fb&&window.fb.ready?await window.fb.get(P_PLAN).catch(()=>null):null;
+  if((ja&&ja.id>=w.id)||state.currentId>=w.id){st.textContent=`A ${w.nome} já está pronta no app.`;return}
+  if(!semanaAtualAberta())await switchWeek(state.currentId);
   w.dias.forEach(d=>[d.power,d.pace.a,d.pace.b].forEach(fixMin));
   /* sem planilha, nada de corrida: a IA às vezes inventa corridas mesmo com o pedido de null */
   if(!runs.length){w.semCorridas=true;w.dias.forEach(d=>{d.pace.corrida=null})}
-  if(auto){state.draft=w;await usar();aviso(`${w.nome} pronta ✓ ${runs.length?"":"Quando a planilha de corrida chegar, envie em Nova semana."}`);return}
-  state.draft=w;const nv=["power","pace"].map(x=>{const p=pctNovos(w,x);return p==null?"":`${quem(x)} ${p}%`}).filter(Boolean).join(", ");st.textContent="Pronto. Confira o resumo abaixo e confirme."+(nv?` Exercícios novos em relação a esta semana: ${nv}.`:"")+avisoFora(fora).replace(/\{power\}|\(power\)/g,`(${NP()})`).replace(/\(pace\)/g,`(${NA()})`);{const pv=document.getElementById("prev");if(pv)pv.innerHTML=prevHTML(w)}
+  state.draft=w;await usar();
+  aviso(`${w.nome} pronta ✓ ${runs.length?"":"Envie os prints das corridas em Nova semana."}`);
  }catch(e){
   if(e&&e.name==="AbortError"){st.textContent="Geração interrompida.";return;}
   const m={
@@ -4319,7 +4306,7 @@ async function gerar(auto){
    formato:"A resposta veio num formato inesperado. Tente gerar de novo."
   };
   st.textContent=m[e&&e.code]||"Não foi possível gerar agora. Tente de novo em instantes.";
- }finally{btn.disabled=false;stop.hidden=true;ctl=null}
+ }finally{btn.disabled=false;stop.hidden=true;ctl=null;solta();try{wl&&wl.release()}catch(e){}if(state.tab==="nova")renderRemoto()}
 }
 
 async function usar(){
@@ -4359,20 +4346,21 @@ async function switchWeek(id){
 /* aceita vários arquivos de uma vez (prints, PDFs, planilhas): tudo vai junto para a IA, como partes da mesma semana */
 async function importRunSheet(files){
  files=(Array.isArray(files)?files:[files]).filter(Boolean);if(!files.length)return;
- const st=GEN_ST;
- if(st)st.textContent=files.length>1?`Lendo ${files.length} arquivos da planilha de corrida com o Gemini…`:"Lendo a planilha de corrida com o Gemini…";
+ const st=RUN_ST;
+ st.textContent=files.length>1?`Lendo ${files.length} arquivos da planilha de corrida…`:"Lendo a planilha de corrida…";
  try{
   const lidos=await Promise.all(files.map(readInput)),images=lidos.flatMap(x=>x.images||[]),texto=lidos.map(x=>x.text||"").filter(Boolean).join("\n\n--- próximo arquivo ---\n\n");
   if(images.length>8)throw {code:"grande"};
   const varios=files.length>1?" São vários arquivos ou prints da MESMA semana: junte tudo; se um dia aparecer em mais de um, junte as informações sem repetir.":"";
   const r=await geminiJson(`${texto?"Conteúdo em texto:\n"+texto+"\n\n":""}${images.length?"Também há imagens anexadas.\n\n":""}Leia esta planilha de corrida semanal e extraia as corridas por dia da semana (0=Segunda, 1=Terça, 2=Quarta, 3=Quinta, 4=Sexta, 5=Sábado, 6=Domingo). Responda APENAS JSON: {"dias":["texto completo da corrida de segunda ou vazio","terça","quarta","quinta","sexta","sábado","domingo"]}. Transcreva distâncias, tempos, zonas e observações fielmente.${varios}`,images.length?images:null,null,"LOW");
-  const arr=(r&&Array.isArray(r.dias))?r.dias:[],id=alvoCorridas(),dias=[...await diasCorrida(id)];
-  arr.forEach((x,i)=>{if(i<7&&x)dias[i]=String(x).trim()});
+  const arr=Array.from({length:7},(_,i)=>{const x=r&&Array.isArray(r.dias)&&r.dias[i];return typeof x==="string"?x.trim():""}),lidas=arr.filter(Boolean).length;
+  if(!lidas)throw {code:"vazio"};
+  /* planilha da semana (3 dias ou mais): troca tudo. Print de um ou dois dias: completa o que já está lá */
+  const id=alvoCorridas(),antes=await diasCorrida(id),dias=lidas>=3?arr:arr.map((x,i)=>x||antes[i]);
   guardarCorridas(id,dias);
   document.querySelectorAll("[data-run]").forEach((el,i)=>{el.value=dias[i]||""});
-  if(id===state.currentId&&corridasPendentes()){if(st)st.textContent="Planilha lida! Salvando as corridas na semana…";return encaixarCorridas()}
-  if(id===state.currentId){GEN_ST.textContent=`Planilha lida! Confira os campos acima e toque em "Salvar corridas na ${state.week.nome}".`;return}
-  if(st)st.textContent="Planilha lida e guardada! Confira os campos acima. Ela vale para quem gerar a semana, inclusive a geração automática de domingo às 19h.";
+  if(id===state.currentId)return encaixarCorridas();
+  st.textContent=`Corridas da ${nomeDe(id)} guardadas ✓ ${faltaSemana()?"Agora é só montar a semana.":"Elas entram quando a semana for montada no domingo às 19h."}`;
  }catch(e){if(st)st.textContent=ERR(e)}
 }
 
@@ -4640,7 +4628,7 @@ async function ivlIniciar(){
  for(const w of quemsEu()){if(!I.on[w])continue;const c=lsGet("ivl-bem-"+w);if(!c||Date.now()-c.t>15*60e3)await syncGarmin(w,false).catch(()=>{})}
  renderRemoto();
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state.connected){if(state.currentId==="2026-12-28")corrigirSemana7();ivlIniciar();setTimeout(autoSemana,3000);setTimeout(guardarPedidoSemana,10000)}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state.connected){acertarSemana();ivlIniciar();setTimeout(autoSemana,3000);setTimeout(guardarPedidoSemana,10000)}});
 setInterval(()=>{if(!document.hidden&&state.connected)ivlIniciar()},15*60e3);
 /* resumo do relógio para a IA montar a semana seguinte */
 function relogioIA(who){
@@ -5145,7 +5133,8 @@ view.addEventListener("click",e=>{
    const raw=document.getElementById("paste-week-json").value.trim().replace(/^```json\s*/i,"").replace(/```\s*$/,"");
    const w=JSON.parse(raw);if(!valid(w))throw 0;
    w.dias.forEach(d=>{if(!d.pace.corrida)d.pace.corrida=null});
-   state.draft=w;{const pv=document.getElementById("prev");if(pv)pv.innerHTML=prevHTML(w)}if(st)st.textContent="Semana carregada! Confira abaixo e clique em Usar esta semana.";
+   if(!faltaSemana()){if(st)st.textContent="A semana desta data já está montada.";return}
+   w.id=proxId();w.nome=nomeDe(w.id);state.draft=w;{const pv=document.getElementById("prev");if(pv)pv.innerHTML=prevHTML(w)}if(st)st.textContent="Semana carregada! Confira abaixo e clique em Usar esta semana.";
   }catch(err){if(st)st.textContent="Formato inválido. Cole o bloco JSON completo da semana."}
   return;
  }
@@ -5304,6 +5293,7 @@ async function initCloud(){
   if(!valid(w))return;
   const wasCurrent=!state.currentId||state.week.id===state.currentId;
   state.currentId=w.id;lsSet(P_PLAN,w);
+  if(w.id>semanaAlvo())setTimeout(acertarSemana,2000);
   if(!wasCurrent)return; /* quem está olhando uma semana antiga continua nela */
   const changed=w.id!==state.week.id;state.week=w;
   /* semana trocou (a cópia do celular era da semana passada): abre no dia de hoje */
@@ -5320,11 +5310,9 @@ async function initCloud(){
  window.fb.watch("aprendizados/v2",(m)=>{state.memoria={power:(m&&m.power)||[],pace:(m&&m.pace)||[]};lsSet("aprendizados/v2",state.memoria);if(state.tab==="nova")renderRemoto()});
  bindWeekWatchers();
  render();
- /* troca única da Semana 8 para o lugar da 7 (dezembro de 2026); antes de tudo que depende da semana aberta */
- await corrigirSemana7();
- /* (recuperarCorridas7 desligada em 21/12: as corridas da Semana 7 foram conferidas com a planilha e estão certas) */
- /* aquecimentos da Joanna desta semana: air bike ou remo (uma vez); resultado com data no futuro sai da semana */
- await trocarAquecimento7();
+ /* a semana aberta é sempre a do calendário; antes de tudo que depende dela */
+ await acertarSemana();
+ /* resultado com data no futuro sai da semana */
  await limparFuturos().catch(()=>{});
  /* Garmin pelo intervals.icu: puxa os treinos feitos e o bem-estar sem precisar importar print */
  ivlIniciar();

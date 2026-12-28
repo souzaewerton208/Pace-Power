@@ -60,7 +60,7 @@ async function gemini(prompt, ate) {
       try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
           method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": KEY }, body,
-          signal: AbortSignal.timeout(Math.max(5000, ate - Date.now()))
+          signal: AbortSignal.timeout(Math.max(5000, Math.min(130000, ate - Date.now()))) // um modelo travado não gasta o tempo todo
         });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) { ultimo = modelo + " " + r.status; continue; }
@@ -141,6 +141,14 @@ function foraDaFaixa(w, atual) {
 }
 const correcao = (fora) => `\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min sem corrida (air bike ou remo, em tempo ou calorias) e os 3 blocos de força quando pedidos, com todos os números do KPI preenchidos.`;
 
+async function porNaLista(plano, w) {
+  const lista = await ler("semanas_lista/v2").catch(() => null);
+  const L = ((lista && Array.isArray(lista.list)) ? lista.list : []).filter((x) => x && x.id && x.id !== w.id && x.id !== plano.id);
+  L.push({ id: plano.id, nome: plano.nome || "" }, { id: w.id, nome: w.nome || "" });
+  L.sort((a, b) => a.id.localeCompare(b.id));
+  await gravarDoc("semanas_lista/v2", { list: L });
+}
+
 async function gerarSemana() {
   const inicio = Date.now(), ate = inicio + 240000; // cabe no limite de tempo da Vercel
   const plano = await ler("plano/v2");
@@ -150,7 +158,11 @@ async function gerarSemana() {
   if (i < 6 || (i === 6 && agoraBR() < 19 * 60 - 15)) return { motivo: "ainda não é domingo 19h", plano: plano.id };
   if (i > 8) return { motivo: "plano parado há mais de uma semana: gere no app", plano: plano.id };
   const ja = await ler("semanas/v2-" + prox);
-  if (ja && Array.isArray(ja.dias)) return { motivo: "semana já existe", prox };
+  if (ja && ja.id === prox && valida(ja)) {
+    // uma tentativa anterior salvou a semana mas parou antes de abrir ela no app
+    await gravarDoc("plano/v2", ja); await porNaLista(plano, ja);
+    return { ok: true, motivo: "semana já existia: aberta no app", prox };
+  }
   const trava = await ler("gerando/v2-" + prox);
   if (trava && Date.now() - (+trava.t || 0) < 10 * 60e3) return { motivo: "um celular está gerando agora", prox };
   const ped = await ler("pedido-semana/v2-" + prox);
@@ -160,43 +172,51 @@ async function gerarSemana() {
   }
   await gravarDoc("gerando/v2-" + prox, { t: Date.now(), por: "servidor" });
   let w = null, erro = "", fora = [];
+  // a IA às vezes esquece o domingo: entra o da semana que termina, e a correção abaixo pede um novo
+  const completa = (r) => { if (r && Array.isArray(r.dias) && r.dias.length === 6) r.dias.push(JSON.parse(JSON.stringify(plano.dias[6]))); return r; };
   for (let tentativa = 0; tentativa < 2 && !w && Date.now() < ate - 30000; tentativa++) {
-    try { const r = await gemini(ped.prompt, ate); if (valida(r)) w = r; else erro = "formato inesperado"; }
+    try { const r = completa(await gemini(ped.prompt, ate)); if (valida(r)) w = r; else erro = "formato inesperado"; }
     catch (e) { erro = e.message; }
-  }
-  // tempo real e estrutura fora das regras: pede a correção uma vez (como o app), se ainda der tempo
-  if (w) {
-    fora = foraDaFaixa(w, plano);
-    if (fora.length && Date.now() < ate - 60000) {
-      try {
-        const r2 = await gemini(ped.prompt + correcao(fora), ate);
-        if (valida(r2)) { const f2 = foraDaFaixa(r2, plano); if (f2.length <= fora.length) { w = r2; fora = f2; } }
-      } catch (e) { /* fica com a primeira versão */ }
-    }
   }
   if (!w) {
     await gravarDoc("gerando/v2-" + prox, { t: 0 }).catch(() => {});
     const n = await avisarTodos("Semana nova", "Não deu para montar a semana nova sozinho agora. Abra o app: ele tenta de novo em 1 a 2 minutos.");
     return { motivo: "IA falhou: " + erro, avisados: n, prox };
   }
-  w.id = prox; w.nome = "Semana " + (+ped.n || 0);
-  // tempo real calculado vira o "min" de cada sessão (o app faz o mesmo)
-  w.dias.forEach((d) => [d.power, d.pace.a, d.pace.b].forEach((s) => { const k = kpiMin(s); if (s && k) s.min = k; }));
-  // sem planilha, nada de corrida: a IA às vezes inventa corridas mesmo com o pedido de null
-  if (ped.semCorridas) { w.semCorridas = true; w.dias.forEach((d) => { d.pace.corrida = null; }); }
-  w.dias.forEach((d) => { if (!d.pace.corrida) d.pace.corrida = null; });
-  w.srv = true; // o primeiro celular que abrir confere o tempo real e guarda os aprendizados
-  // guarda a semana que termina, a nova, o plano atual e a lista de semanas
+  // deixa a semana pronta para gravar
+  const arruma = (x) => {
+    x.id = prox; x.nome = "Semana " + (+ped.n || 0);
+    // tempo real calculado vira o "min" de cada sessão (o app faz o mesmo)
+    x.dias.forEach((d) => [d.power, d.pace.a, d.pace.b].forEach((q) => { const k = kpiMin(q); if (q && k) q.min = k; }));
+    // sem planilha, nada de corrida: a IA às vezes inventa corridas mesmo com o pedido de null
+    if (ped.semCorridas) { x.semCorridas = true; x.dias.forEach((d) => { d.pace.corrida = null; }); }
+    x.dias.forEach((d) => { if (!d.pace.corrida) d.pace.corrida = null; });
+    x.srv = true; // o primeiro celular que abrir confere o tempo real e guarda os aprendizados
+    return x;
+  };
+  fora = foraDaFaixa(w, plano);
+  arruma(w);
+  // um celular pode ter montado a semana enquanto a IA pensava: vale a que já está lá
+  const agora = await ler("plano/v2");
+  if (agora && agora.id >= prox) return { motivo: "um celular já montou a semana", prox };
+  // grava e avisa JÁ: se a função for cortada na correção, a semana existe do mesmo jeito
   await gravarDoc("semanas/v2-" + plano.id, plano);
   await gravarDoc("semanas/v2-" + prox, w);
   await gravarDoc("plano/v2", w);
-  const lista = await ler("semanas_lista/v2").catch(() => null);
-  const L = ((lista && Array.isArray(lista.list)) ? lista.list : []).filter((x) => x && x.id && x.id !== prox && x.id !== plano.id);
-  L.push({ id: plano.id, nome: plano.nome || "" }, { id: prox, nome: w.nome });
-  L.sort((a, b) => a.id.localeCompare(b.id));
-  await gravarDoc("semanas_lista/v2", { list: L });
+  await porNaLista(plano, w);
   await gravarDoc("gerando/v2-" + prox, { t: 0, feito: Date.now(), por: "servidor" });
-  const n = await avisarTodos("Semana nova pronta", `${w.nome} já está no app: confira os treinos de vocês.${ped.semCorridas ? " Quando a planilha de corrida chegar, envie em Nova semana." : ""}`);
+  const n = await avisarTodos("Semana nova pronta", `${w.nome} já está no app: confira os treinos de vocês.${ped.semCorridas ? " Quando a planilha de corrida chegar, envie os prints em Nova semana." : ""}`);
+  // tempo real e estrutura fora das regras: pede a correção uma vez (como o app), se ainda der tempo
+  if (fora.length && Date.now() < ate - 60000) {
+    try {
+      const r2 = completa(await gemini(ped.prompt + correcao(fora), ate));
+      if (valida(r2)) {
+        const f2 = foraDaFaixa(r2, plano), p = await ler("plano/v2");
+        // só troca se ninguém abriu a semana ainda (o app tira a marca "srv" ao abrir)
+        if (f2.length <= fora.length && p && p.id === prox && p.srv) { arruma(r2); await gravarDoc("semanas/v2-" + prox, r2); await gravarDoc("plano/v2", r2); fora = f2; }
+      }
+    } catch (e) { /* fica com a primeira versão */ }
+  }
   return { ok: true, prox, nome: w.nome, segundos: Math.round((Date.now() - inicio) / 1000), foraDasRegras: fora, avisados: n };
 }
 
