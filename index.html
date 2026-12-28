@@ -1709,7 +1709,7 @@ function situacaoHTML(){
   ${C.length&&pode?`<details class="sit-c"><summary>Ver as ${C.length} cópias</summary>${C.map(c=>`<div><span><b>${esc(quando(c.t))}</b><small>${esc(c.semana)} · ${TIPO_COPIA[c.id.split("-").pop()]||""}</small></span><button class="link" data-sit="baixar" data-id="${esc(c.id)}">Baixar</button><button class="link" data-sit="restaurar" data-id="${esc(c.id)}">Restaurar</button></div>`).join("")}</details>`:""}
   <h4>Erros dos últimos 7 dias</h4>
   ${E.length?`<ul class="regras">${E.map(e=>`<li><b>${esc(e.o)}</b>, ${esc(quando(e.t))}${e.n>1?` (${e.n} vezes)`:""}, ${esc(e.ap)}: ${esc(e.m)}</li>`).join("")}</ul>`:`<p class="sub">Nenhum erro registrado.</p>`}
-  <button class="btn ghost sheet-fechar" data-sit="copiar">Copiar relatório</button>
+  <button class="btn ghost sheet-fechar" data-sit="copiar" ${S.lendo||S.busy?"disabled":""}>${S.lendo||S.busy?"Consultando…":"Copiar relatório"}</button>
   <button class="btn ghost sheet-fechar" data-fechar-sheet>Fechar</button></div>`;
 }
 async function acaoSituacao(a,id){
