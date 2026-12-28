@@ -123,6 +123,8 @@ function foraDaFaixa(w, atual) {
         const aq = Math.round(B.filter((b) => /aquec/i.test(b.nome || "")).reduce((a, b) => a + (blocoSeg(b) || 0), 0) / 60);
         const nf = B.filter((b) => !NAO_FORCA.test(b.nome || "") && (b.itens || []).some((x) => x && +x.reps > 0)).length;
         if (aq > 7) out.push(`${rot}: aquecimento de ${aq} min (máximo 7 min)`);
+        const nb = B.filter((b) => !/aquec|volta à calma|along|mobilidade|respira/i.test(b.nome || "")).length;
+        if (nb < 5 || nb > 6) out.push(`${rot}: ${nb} ${nb === 1 ? "bloco" : "blocos"} de trabalho depois do aquecimento (precisa de 5 a 6)`);
         if (nf < 3) out.push(`${rot}: ${nf} ${nf === 1 ? "bloco" : "blocos"} de força (mínimo 3, com nomes começando por "Força")`);
       }
       // aquecimento da Joanna sem corrida: air bike ou remo, em tempo ou calorias
@@ -139,7 +141,7 @@ function foraDaFaixa(w, atual) {
   }
   return out;
 }
-const correcao = (fora) => `\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min sem corrida (air bike ou remo, em tempo ou calorias) e os 3 blocos de força quando pedidos, com todos os números do KPI preenchidos.`;
+const correcao = (fora) => `\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min sem corrida (air bike ou remo, em tempo ou calorias) e os 5 a 6 blocos de trabalho (3 deles de força) quando pedidos, com todos os números do KPI preenchidos.`;
 
 async function porNaLista(plano, w) {
   const lista = await ler("semanas_lista/v2").catch(() => null);
