@@ -1663,7 +1663,9 @@ async function copiaApi(corpo){
 async function carregarSituacao(){
  const S=state.sit=state.sit||{};S.lendo=true;renderSheet();
  const ler=p=>window.fb&&window.fb.ready?window.fb.get(p).catch(()=>null):Promise.resolve(null);
- const [srv,erros,cp]=await Promise.all([ler("situacao/v2"),ler("erros/v2"),window.fb&&window.fb.ready?copiaApi({acao:"listar"}).catch(e=>({erro:e.message})):{erro:"sem conexão"}]);
+ /* Garmin: busca agora se a última busca deste aparelho é antiga (ex.: perfil recém-trocado), para não dar alerta falso; espera no máximo 25 s */
+ const garmin=state.connected?Promise.race([ivlIniciar().catch(()=>{}),new Promise(r=>setTimeout(r,25000))]):null;
+ const [srv,erros,cp]=await Promise.all([ler("situacao/v2"),ler("erros/v2"),window.fb&&window.fb.ready?copiaApi({acao:"listar"}).catch(e=>({erro:e.message})):{erro:"sem conexão"},garmin]);
  S.srv=srv||{};S.erros=erros||{};S.copias=cp.copias||null;S.copErro=cp.erro||"";S.lendo=false;
  if(state.sheet==="situacao")renderSheet();
 }
