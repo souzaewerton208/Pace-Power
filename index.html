@@ -765,6 +765,8 @@ body.sheet-aberto{overflow:hidden}
 .anel .ring{width:46px;height:46px}
 .anel .ring b{font-size:var(--fs-xs)}
 .anel.ok .ring{--c:var(--ok)}
+.regras{margin:0;padding-left:18px;font-size:var(--fs-sm);line-height:1.5;color:var(--muted)}
+.regras li{margin:4px 0}
 .ajuste{margin-top:12px;padding:10px 12px;border-radius:var(--r-md);background:color-mix(in srgb,var(--warn) 12%,var(--surface));font-size:var(--fs-sm)}
 .ajuste.low{background:color-mix(in srgb,var(--bad) 12%,var(--surface))}
 .ajuste .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -1150,7 +1152,10 @@ window.dbReady = new Promise(async (resolve) => {
 });
 </script>
 
+<!-- regras dos treinos: fonte única, a mesma que o servidor usa -->
+<script src="/regras.js"></script>
 <script>
+const RG=window.REGRAS,{kpiItem,kpiMin}=RG;
 const DIAS=["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
 const AB=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];
 const ZN=["Z1","Z2","Z3","Z4","Z5"];
@@ -1617,8 +1622,16 @@ function renderSheet(){
     ${item("exercicios","Exercícios","Como fazer, histórico e recordes de cada exercício")}
     ${item("biblioteca","Biblioteca","Treinos do treinador para usar na semana")}
     ${item("nova","Nova semana","Corridas da planilha e treinos da semana")}
+    <button class="sheet-item" data-sheet="regras"><b>Regras do treino</b><span>Tempo, blocos, corridas e fases que o app garante</span></button>
     <button class="sheet-item" data-sheet="eu"><b>Quem está usando</b><span>${esc(state.eu==="power"?NP():state.eu==="pace"?NA():state.eu==="ambos"?"Os dois":"Não escolhido")} · trocar</span></button>
     <button class="sheet-item" data-sheet="conta"><b>Conta</b><span>${(()=>{const u=window.fb&&window.fb.user&&window.fb.user();return u&&!u.anonimo?esc(u.email||u.nome):"Entrar com Google para proteger os dados"})()}</span></button>`;
+ if(s==="regras"){
+  el.innerHTML=`<div class="sheet-fundo" data-fechar-sheet></div><div class="sheet-box" role="dialog" aria-modal="true"><div class="sheet-alca" aria-hidden="true"></div>
+   <h3>Regras do treino</h3><p class="sub">O que vale em todo treino gerado. A IA escolhe os exercícios; tempo, blocos, aquecimento e corridas o app confere e garante.</p>
+   ${RG.resumo(NP(),NA()).map(([t,l])=>`<h4 style="margin:16px 0 4px">${esc(t)}</h4><ul class="regras">${l.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`).join("")}
+   <button class="btn ghost sheet-fechar" data-fechar-sheet>Fechar</button></div>`;
+  return;
+ }
  if(s==="conta"){
   const u=window.fb&&window.fb.user&&window.fb.user(),google=u&&!u.anonimo,conhecida=!google&&window.fb&&window.fb.contaConhecida?window.fb.contaConhecida():"";
   el.innerHTML=`<div class="sheet-fundo" data-fechar-sheet></div><div class="sheet-box" role="dialog" aria-modal="true"><div class="sheet-alca" aria-hidden="true"></div>
@@ -2061,34 +2074,11 @@ const ck=(k,l)=>`<label><input type="checkbox" data-k="${k}" ${isC(k)?"checked":
    Tempo = trabalho + descansos + preparação. Cada repetição leva 4 s (cadência controlada);
    exercícios de força somam 60 s de preparação (ajustar carga, trocar de aparelho);
    em circuitos (bloco com "voltas"), 15 s de troca entre exercícios a cada volta. */
-const KPI={rep:4,prep:60,troca:15};
-function kpiItem(i){
- if(!i||typeof i!=="object")return null;
- const se=+i.series||0,re=+i.reps||0,sg=+i.seg||0,de=+i.desc||0,la=Math.max(1,+i.lados||1);
- if(!se||(!re&&!sg))return null;
- return {trab:se*la*(re?re*KPI.rep:sg),desc:se*de,forca:re>0};
-}
-function kpiMin(s){
- if(!s||!Array.isArray(s.blocos)||!s.blocos.length)return 0;
- let tot=0;
- for(const b of s.blocos){
-  const it=(b.itens||[]).map(kpiItem);if(!it.length||it.some(x=>!x))return 0;
-  const v=Math.max(1,+b.voltas||1);
-  tot+=v>1?v*it.reduce((a,x)=>a+x.trab+x.desc+KPI.troca,0):it.reduce((a,x)=>a+x.trab+x.desc+(x.forca?KPI.prep:0),0);
- }
- return Math.round(tot/60);
-}
-/* faixa de tempo real pedida para cada sessão: domingo regenerativo 40–50 min para os dois;
-   Joanna 60–70 min de segunda a sábado (inferiores pesados nos dias de corrida, superiores e core nos outros) */
-function faixa(who,d,day){
- if(d===6)return [40,50];
- if(who==="pace")return [60,70];
- return null;
-}
+/* o cálculo (kpiItem, kpiMin) e as faixas de tempo ficam em regras.js */
 const minReal=s=>kpiMin(s)||+s.min||0;
 function kpiChip(s,who,d){
  const k=kpiMin(s);if(!k)return "";
- const f=s.ajuste?null:faixa(who,d,state.week.dias[d]),fora=f&&(k<f[0]-1||k>f[1]+1);
+ const f=s.ajuste||s.junto?null:RG.faixa(d),fora=f&&!RG.aerobica(s,who)&&(k<f[0]||k>f[1]);
  return `<span class="kpi${fora?" warn":""}" title="Tempo real calculado pelo KPI: séries × repetições (4 s cada) ou tempo, mais descansos e preparação">≈ <b>${k}</b> min reais${f?` · alvo ${f[0]}–${f[1]}`:""}</span>`;
 }
 
@@ -2388,13 +2378,13 @@ const corDe=s=>s>=75?"":s>=55?"mid":"low";
 /* prontidão do dia: questionário (60%) e relógio (40%: HRV contra a média de 7 dias, sono e forma) */
 /* ===== Ajuste automático pela prontidão (sem IA, na hora, funciona sem internet)
    Hoje, com a prontidão disponível (questionário e/ou relógio), o treino do dia já aparece ajustado:
-   70 ou mais: sem mudança; 55 a 69: reduzido (−20% de volume, esforço até 7); 40 a 54: leve (−40%, esforço até 6,
-   longe da falha); abaixo de 40, ou abaixo de 55 com o relógio muito ruim: recuperação ativa no lugar do treino.
+   70 ou mais: sem mudança; 55 a 69: cargas 10% mais leves e esforço até 7; 40 a 54: cargas 20% mais leves e esforço até 6,
+   longe da falha (a duração e os blocos não mudam: regra do regras.js); abaixo de 40, ou abaixo de 55 com o relógio muito ruim: recuperação ativa no lugar do treino.
    O plano salvo não muda: o ajuste é calculado na tela e no modo treino, e "Usar o treino original" desfaz (log.ajuste).
    A corrida da pace é do treinador dela e nunca é alterada. */
 const AJ_NIVEIS={
- reduzido:{pct:.8,rpe:7,rir:"deixe 1 rep a mais sobrando",txt:"volume cerca de 20% menor e esforço até 7"},
- leve:{pct:.6,rpe:6,rir:"cerca de 10% menos carga e 3 reps sobrando",txt:"volume cerca de 40% menor, esforço até 6 e longe da falha"},
+ reduzido:{rpe:7,rir:"cerca de 10% menos carga e 1 rep a mais sobrando",txt:"mesma duração, cargas cerca de 10% mais leves e esforço até 7"},
+ leve:{rpe:6,rir:"cerca de 20% menos carga e 3 reps sobrando",txt:"mesma duração, cargas cerca de 20% mais leves, esforço até 6 e longe da falha"},
  recuperar:{txt:"recuperação ativa (Z1 e mobilidade) no lugar do treino"}};
 function nivelAjuste(P){
  if(!P||!P.s)return null;
@@ -2417,28 +2407,12 @@ function sessaoRecuperar(s,P){
 function ajustarSessao(s,nivel,P){
  if(!s||descanso(s))return s;
  if(nivel==="recuperar")return sessaoRecuperar(s,P);
- const N=AJ_NIVEIS[nivel],c=JSON.parse(JSON.stringify(s)),r=x=>Math.max(1,Math.round(x*N.pct));
- (c.blocos||[]).forEach(b=>{
-  if(AQ_RX.test(b.nome||""))return;
-  const m=modoDe(b),v=+b.voltas||1;
-  if(m==="amrap"||m==="emom"){
-   /* o tempo do AMRAP/EMOM vem do nome ("AMRAP 14 min"): reduz o número escrito também */
-   /* EMOM com rodadas (voltas × exercícios = minutos) e AMRAP com voltas = minutos: o número do nome segue as voltas novas */
-   const nv=v>1?r(v):v,ni=(b.itens||[]).length,novo=n=>m==="emom"&&v>1&&n===v*ni?nv*ni:v>1&&n===v?nv:r(n);
-   const tr=t=>{t=String(t||"");const rx=/(\d{1,2})(\s*(?:min\b|minutos|'|’))/gi;
-    return rx.test(t)?t.replace(rx,(x,n,u)=>novo(+n)+u):t.replace(/((?:emom|amrap)\s*)(\d{1,2})/gi,(x,a,n)=>a+novo(+n))};
-   b.nome=tr(b.nome);b.como=tr(b.como);b.voltas=nv;
-  }else if(v>1)b.voltas=r(v);
-  else(b.itens||[]).forEach(i=>{if(!i||typeof i!=="object")return;
-   if(+i.series>=2)i.series=r(+i.series);
-   else if(+i.seg>=300&&!+i.reps)i.seg=Math.max(60,Math.round(+i.seg*N.pct/60)*60)});
-  (b.itens||[]).forEach(i=>{if(i&&typeof i==="object"&&+i.reps&&i.carga)i.carga=`${i.carga} · hoje: ${N.rir}`});
- });
+ const N=AJ_NIVEIS[nivel],c=JSON.parse(JSON.stringify(s));
+ (c.blocos||[]).forEach(b=>{if(AQ_RX.test(b.nome||""))return;
+  (b.itens||[]).forEach(i=>{if(i&&typeof i==="object"&&+i.reps&&i.carga)i.carga=`${i.carga} · hoje: ${N.rir}`})});
  c.rpe=Math.min(+c.rpe||N.rpe,N.rpe);
- if(Array.isArray(c.zonas)&&c.zonas.length===5){c.zonas=c.zonas.map(z=>Math.round((+z||0)*N.pct));if(nivel==="leve"){c.zonas[1]+=c.zonas[3]+c.zonas[4];c.zonas[3]=0;c.zonas[4]=0}}
- /* duração: a do plano escalada pela queda do tempo real (aquecimento e mobilidade não encolhem) */
- const k0=kpiMin(s),k1=kpiMin(c),m0=+s.min||k0;
- c.min=k0&&k1?Math.min(m0,Math.round(m0*k1/k0)):Math.round(m0*N.pct);
+ /* mesmo tempo; no nível leve, o que era Z4 e Z5 vira Z2 */
+ if(nivel==="leve"&&Array.isArray(c.zonas)&&c.zonas.length===5){c.zonas=c.zonas.map(z=>+z||0);c.zonas[1]+=c.zonas[3]+c.zonas[4];c.zonas[3]=0;c.zonas[4]=0}
  c.ajuste={nivel,s:P.s};
  c.nota=`Ajustado pela prontidão (${P.s}): ${N.txt}.`+(c.nota?" "+c.nota:"");
  return c;
@@ -2609,7 +2583,7 @@ function muscHTML(){
 /* ===== Modos da semana: viagem, doente ou semana leve. Abre "Nova semana" já com o pedido pronto ===== */
 const MODOS_SEM={viagem:"MODO VIAGEM de {dia} até domingo: sem academia; só peso do corpo, elástico ou halteres leves de hotel, sessões de 30 a 40 minutos. Dias já feitos ficam iguais.",
  doente:"MODO DOENTE: de {dia} até {dia2}, só descanso ou mobilidade leve de 20 minutos em Z1; depois volte aos poucos, com esforço máximo 6/10. Dias já feitos ficam iguais.",
- leve:"SEMANA LEVE (deload) de {dia} até domingo: reduza o volume em cerca de 40% e o esforço máximo para 6/10, mantendo os mesmos movimentos. Dias já feitos ficam iguais."};
+ leve:"SEMANA LEVE (deload) de {dia} até domingo: mesma duração e mesmos movimentos, com cargas cerca de 20% mais leves e esforço máximo 6/10. Dias já feitos ficam iguais."};
 function modosHTML(){
  const ti=Math.max(0,todayIdx()),b=(w,m,t)=>`<button class="btn sm ghost" data-act="modo-sem" data-who="${w}" data-modo="${m}">${t}</button>`;
  return `<div class="panel" style="margin-top:18px"><h3>Imprevisto na semana?</h3><p class="sub">Refaz só o resto da semana de quem precisar, sem perder o plano. Abre a tela de geração com o pedido pronto; é só conferir e gerar.</p>
@@ -3614,17 +3588,17 @@ function resumo(){const D=state.week.dias,c=(w,k)=>D.filter((_,i)=>isC(`${i}:${w
  return `Power fez ${c("power","treino")} de ${N} treinos. Pace fez ${D.filter((d,i)=>d.pace.corrida&&isC(i+":pace:corrida")).length} de ${D.filter(d=>d.pace.corrida).length} corridas e ${c("pace","treino")} de ${N} sessões complementares. Sono 7h+: Power ${c("power","sono")}, Pace ${c("pace","sono")} dias. Refeições: Power ${mealsPo} de ${DIET_EWERTON.refeicoes.length*N}, Pace ${mealsPa} de ${MEALS_JOANNA.length*N}. ${["power","pace"].map(w=>{const f=D.map((_,i)=>isC(`${i}:${w}:naofez`)?`${DIAS[i]} ${folgaTxt(state.log,i,w)}`:"").filter(Boolean);return f.length?`Dias sem treino do ${w==="power"?"Power":"Pace"}: ${f.join("; ")}.`:""}).filter(Boolean).join(" ")}`}
 
 /* ===== Treinos individuais: refazer só de um atleta ===== */
-const SESSAO_SPEC=`Sessao: {"titulo","desc":"1 frase simples explicando o objetivo do treino","tipo","min":número (tempo real pelo KPI),"rpe":1-10,"km":número,"zonas":[5 números, minutos em Z1..Z5 só do trabalho aeróbico],"blocos":[{"nome","voltas":número (1 se não for circuito),"modo":"series" (todas as séries de um exercício antes de passar ao próximo) | "circuito" (exercícios em sequência, um atrás do outro, descanso só ao fim da volta) | "superserie" (pares sem pausa) | "emom" | "amrap" (vazio em aquecimento e mobilidade),"como":"1 frase dizendo como executar o bloco, ex.: 'faça os 4 em sequência sem pausa e descanse 90 s ao fim de cada volta'","itens":[{"t":"exercício com séries, repetições ou tempo","d":"1 frase curta e clara de como executar o movimento, para um leigo não interpretar errado","series":número,"reps":número (0 se for por tempo),"seg":segundos de trabalho por série quando for por tempo (ex.: prancha 40, bike 600),"desc":segundos de descanso depois de cada série,"lados":2 se for unilateral feito dos dois lados, senão 1,"carga":"carga sugerida concreta: % do 1RM, kg (ex.: 'halteres de 10 a 12 kg cada', 'kettlebell 16 kg'), ou 'peso do corpo', sempre com quantas repetições devem sobrar (RIR)","principal":true SOMENTE no exercício-chave do dia}]}],"nota":"texto curto ou vazio"}. EXERCÍCIO PRINCIPAL: em toda sessão de força ou musculação marque exatamente 1 item com "principal":true (o levantamento mais importante, com séries e repetições, fora de circuito, ex.: agachamento, levantamento terra, supino, hip thrust); é nele que o atleta registra a carga. CARGA: todo exercício com carga externa precisa de "carga"; quando houver carga registrada no histórico, prescreva o principal em kg. MODO: todo bloco de treino precisa de "modo" e "como", deixando claro se os exercícios são feitos em sequência ou por séries. DOSE EM TUDO (obrigatório, do aquecimento até o último bloco, inclusive ativação, mobilidade e volta à calma): todo bloco tem "voltas" com o número de rounds (1 quando for por séries) e todo exercício tem "series" e "reps" (ou "seg") preenchidos com números; o texto "t" também traz a dose, ex.: "3 × 10 agachamento goblet", "10 polichinelos", "Bike 5 min". Nunca use "à vontade", "até a falha", "alguns minutos" ou "algumas repetições" sem número. ESTRUTURA (sessões de força e funcional; o domingo regenerativo fica de fora): depois do aquecimento, de 4 a 6 blocos de trabalho (atleta "pace": de 5 a 6) e de 8 a 10 exercícios no total. Volume médio de 4 rounds: 4 séries por exercício nos blocos por séries e 4 voltas nos circuitos (varie entre 3 e 5). Varie o tipo de bloco dentro da sessão e ao longo da semana (por séries, superséries, circuito, EMOM, AMRAP): cada sessão com pelo menos 2 tipos de bloco, nunca a mesma estrutura em dois dias seguidos e pelo menos 4 tipos de bloco diferentes na semana de cada atleta. Para caber na faixa de tempo, ajuste repetições e descansos, sem tirar exercícios.`;
+const SESSAO_SPEC=`Sessao: {"titulo","desc":"1 frase simples explicando o objetivo do treino","tipo","min":número (tempo real pelo KPI),"rpe":1-10,"km":número,"zonas":[5 números, minutos em Z1..Z5 só do trabalho aeróbico],"blocos":[{"nome","voltas":número (1 se não for circuito),"modo":"series" (todas as séries de um exercício antes de passar ao próximo) | "circuito" (exercícios em sequência, um atrás do outro, descanso só ao fim da volta) | "superserie" (pares sem pausa) | "emom" | "amrap" (vazio em aquecimento e mobilidade),"como":"1 frase dizendo como executar o bloco, ex.: 'faça os 4 em sequência sem pausa e descanse 90 s ao fim de cada volta'","itens":[{"t":"exercício com séries, repetições ou tempo","d":"1 frase curta e clara de como executar o movimento, para um leigo não interpretar errado","series":número,"reps":número (0 se for por tempo),"seg":segundos de trabalho por série quando for por tempo (ex.: prancha 40, bike 600),"desc":segundos de descanso depois de cada série,"lados":2 se for unilateral feito dos dois lados, senão 1,"carga":"carga sugerida concreta: % do 1RM, kg (ex.: 'halteres de 10 a 12 kg cada', 'kettlebell 16 kg'), ou 'peso do corpo', sempre com quantas repetições devem sobrar (RIR)","principal":true SOMENTE no exercício-chave do dia}]}],"nota":"texto curto ou vazio"}. EXERCÍCIO PRINCIPAL: em toda sessão de força ou musculação marque exatamente 1 item com "principal":true (o levantamento mais importante, com séries e repetições, fora de circuito, ex.: agachamento, levantamento terra, supino, hip thrust); é nele que o atleta registra a carga. CARGA: todo exercício com carga externa precisa de "carga"; quando houver carga registrada no histórico, prescreva o principal em kg. MODO: todo bloco de treino precisa de "modo" e "como", deixando claro se os exercícios são feitos em sequência ou por séries. DOSE EM TUDO (obrigatório, do aquecimento até o último bloco, inclusive ativação, mobilidade e volta à calma): todo bloco tem "voltas" com o número de rounds (1 quando for por séries) e todo exercício tem "series" e "reps" (ou "seg") preenchidos com números; o texto "t" também traz a dose, ex.: "3 × 10 agachamento goblet", "10 polichinelos", "Bike 5 min". Nunca use "à vontade", "até a falha", "alguns minutos" ou "algumas repetições" sem número. ESTRUTURA (sessões de força e funcional; o domingo regenerativo fica de fora): depois do aquecimento, de ${RG.BLOCOS[0]} a ${RG.BLOCOS[1]} blocos de trabalho e de 8 a 10 exercícios no total. Volume médio de 4 rounds: 4 séries por exercício nos blocos por séries e 4 voltas nos circuitos (varie entre 3 e 5). Varie o tipo de bloco dentro da sessão e ao longo da semana (por séries, superséries, circuito, EMOM, AMRAP): cada sessão com pelo menos 2 tipos de bloco, nunca a mesma estrutura em dois dias seguidos e pelo menos 4 tipos de bloco diferentes na semana de cada atleta. Para caber na faixa de tempo, ajuste repetições e descansos, sem tirar exercícios.`;
 /* regras de tempo real (KPI) que o app usa para conferir cada sessão */
-const KPI_SPEC=`TEMPO REAL (KPI): todo exercício precisa de "series", "reps" (ou "seg") e "desc"; blocos em circuito usam "voltas" (com series 1 em cada item). O app calcula o tempo real assim: cada repetição leva 4 s; exercício por tempo usa "seg"; soma os descansos; cada exercício de força (com repetições, fora de circuito) soma 60 s de preparação (ajustar carga, trocar de aparelho); em circuitos, 15 s de troca entre exercícios a cada volta. Aquecimento, cardio contínuo e mobilidade entram como item por tempo (series 1, reps 0, seg = duração). Exemplos da conta: 4 séries × 8 repetições com 60 s de descanso = 4×8×4 + 4×60 + 60 = 428 s (7,1 min); 3 séries × 10 por perna (lados 2) com 45 s = 3×2×10×4 + 3×45 + 60 = 435 s (7,3 min); prancha 3×40 s com 30 s = 3×40 + 3×30 = 210 s (3,5 min). Some item por item ANTES de responder e mire no MEIO da faixa pedida (ex.: 55 min numa faixa de 50 a 60). Monte séries, exercícios e descansos para o tempo real cair na faixa e coloque esse valor em "min".`;
+const KPI_SPEC=`TEMPO REAL (KPI): todo exercício precisa de "series", "reps" (ou "seg") e "desc"; blocos em circuito usam "voltas" (com series 1 em cada item). O app calcula o tempo real assim: cada repetição leva 4 s; exercício por tempo usa "seg"; soma os descansos; cada exercício de força (com repetições, fora de circuito) soma 60 s de preparação (ajustar carga, trocar de aparelho); em circuitos, 15 s de troca entre exercícios a cada volta. Aquecimento, cardio contínuo e mobilidade entram como item por tempo (series 1, reps 0, seg = duração). Exemplos da conta: 4 séries × 8 repetições com 60 s de descanso = 4×8×4 + 4×60 + 60 = 428 s (7,1 min); 3 séries × 10 por perna (lados 2) com 45 s = 3×2×10×4 + 3×45 + 60 = 435 s (7,3 min); prancha 3×40 s com 30 s = 3×40 + 3×30 = 210 s (3,5 min). Some item por item ANTES de responder e mire no MEIO da faixa pedida (ex.: 65 min numa faixa de 60 a 70). Monte séries, exercícios e descansos para o tempo real cair na faixa e coloque esse valor em "min".`;
 const PERFIL={
- power:`Atleta "power": treina no Galpão Sport Center Fortaleza (box de Crossfit e Hyrox). Quer melhorar a performance e manter a musculatura, com objetivo de competir no Hyrox Fortaleza 2027. Faz Crossfit, Hyrox e musculação de segunda a sexta; sábado é opcional. Trabalhe corrida comprometida, as 8 estações do Hyrox (SkiErg, sled push, sled pull, burpee broad jumps, remo, farmer's carry, sandbag lunges, wall balls), força estrutural, LPO e engine, com pelo menos um dia leve de Z2. Domingo: sessão regenerativa de 40 a 50 min reais, combinando funcional leve, mobilidade e musculação leve (esforço 3 a 4, sem falha).
+ power:`Atleta "power": treina no Galpão Sport Center Fortaleza (box de Crossfit e Hyrox). Quer melhorar a performance e manter a musculatura, com objetivo de competir no Hyrox Fortaleza 2027. Faz Crossfit, Hyrox e musculação de segunda a sexta; sábado é opcional. Trabalhe corrida comprometida, as 8 estações do Hyrox (SkiErg, sled push, sled pull, burpee broad jumps, remo, farmer's carry, sandbag lunges, wall balls), força estrutural, LPO e engine, com pelo menos um dia leve de Z2. Domingo: sessão regenerativa de ${RG.TEMPO_DOMINGO[0]} a ${RG.TEMPO_DOMINGO[1]} min reais, combinando funcional leve, mobilidade e musculação leve (esforço 3 a 4, sem falha).
 FORTALECIMENTO (repertório amplo): em pelo menos 3 dias da semana, inclua um bloco de fortalecimento de 12 a 20 min depois da parte principal, variando os exercícios a cada semana (não repita mais de um terço dos acessórios da semana atual e não use o mesmo acessório em dois dias da mesma semana). Repertório: unilaterais (agachamento búlgaro, step-up com barra, afundo andando com sandbag, terra romeno unilateral, pistol assistido, split squat com pausa); cadeia posterior (nordic curl, hip extension no GHD, good morning, terra romeno, hip thrust, reverse hyper, Jefferson curl leve); costas e pegada (remada pendlay, remada com kettlebell, barra fixa estrita com carga, pendurar na toalha, farmer's carry pesado, subida na corda); ombro e empurrar (strict press, Z-press, handstand push-up estrito, paralela com carga, landmine press); core (sit-up no GHD, L-sit, Pallof press, carry assimétrico, roda abdominal, Copenhagen); blindagem para corrida e Hyrox (panturrilha e sóleo pesados, tibial, adutores, isometria em afundo, sled drag de costas); hipertrofia para manter a musculatura (rosca, tríceps, elevação lateral, face pull, crucifixo).
-CORE (encaixe, não rotina): bloco de core em 3 a 4 dias da semana, NUNCA em todos. Nos demais dias, nada de bloco de core: use o tempo em força, acessórios ou blindagem. Prefira dias alternados (evite core em 3 dias seguidos) e varie o foco entre os dias (antirrotação, anti-extensão, anti-flexão lateral, flexão de quadril e carries), sem repetir o mesmo exercício de core na semana.`,
+CORE (encaixe, não rotina): bloco de core em 3 a 4 dias da semana, NUNCA em todos. Nos demais dias, nada de bloco de core: use o tempo em força, acessórios ou blindagem. Prefira dias alternados (evite core em 3 dias seguidos) e varie o foco entre os dias (antirrotação, anti-extensão, anti-flexão lateral, flexão de quadril e carries), sem repetir o mesmo exercício de core na semana.
+${RG.textoIA("power")}`,
  pace:`Atleta "pace": corredora que treina na rede de academias Maxforma, uma academia convencional (aparelhos, cabos, polias, halteres, barras comuns, Smith e anilhas) com um espaço de crosstraining, mas SEM barra de LPO. PROIBIDO para ela: levantamentos olímpicos e suas variações (snatch, clean, jerk, power clean, thruster com barra olímpica), sled push/pull, SkiErg, argolas e ginástica de box (muscle-up, kipping, toes to bar) ou qualquer movimento que só dá para fazer num box de Crossfit. As corridas são definidas pelo treinador dela e NÃO podem ser alteradas.
 MÉTODO (força de alto rendimento para corredores, na estrutura da trilha HWPO Strong: principal pesado + acessórios, com progressão de carga): cada sessão de força segue a ordem 1) aquecimento RÁPIDO de 5 a 7 min, num bloco só com itens por tempo (cerca de 3 min de AIR BIKE ou REMO + 1 a 2 min de mobilidade + 1 a 2 min de ativação de glúteo ou de ombro), NUNCA mais que 7 min. AQUECIMENTO SEM CORRIDA (regra dela): nada de corrida, trote, esteira, caminhada ou skipping no aquecimento, porque a corrida já vem da planilha; o cardio do aquecimento é air bike ou remo (preferidos, alternando entre os dias; bike ergométrica só como reserva), sempre com a dose em TEMPO ou em CALORIAS do aparelho, ex.: "Air bike 3 min" ou "Remo 30 cal" (com calorias, preencha "seg" com o tempo estimado para o KPI); 2) potência e pliometria de baixo volume, antes de cansar, só nos dias de inferiores (3 a 5 séries de poucas repetições, descanso completo); 3) levantamento PRINCIPAL pesado (1 ou 2 por sessão); 4) acessórios unilaterais e de cadeia posterior; 5) blindagem do corredor: panturrilha e sóleo com carga alta, tibial anterior, adutores, glúteo médio e isometrias de tendão; 6) core antirrotação e anti-extensão, SÓ nos dias de core (regra CORE abaixo).
-ESTRUTURA OBRIGATÓRIA de segunda a sábado: depois do aquecimento, PELO MENOS 3 BLOCOS DE FORÇA (exercícios com carga, por séries ou superséries), cada um com nome próprio começando por "Força" (ex.: "Força 1: hack", "Força 2: glúteo e posterior", "Força 3: abdutora e adutora"). Pliometria, core, blindagem, condicionamento e mobilidade NÃO contam como bloco de força. O tempo que antes ia para aquecimento longo vai para séries de trabalho.
-DURAÇÃO E BLOCOS (regra dela, acima de qualquer outra regra de volume, fase, descarga, prontidão ou ciclo): de segunda a sábado, cada opção tem de 60 a 70 min REAIS e de 5 a 6 BLOCOS DE TRABALHO depois do aquecimento, com 8 a 10 exercícios. Quando for preciso aliviar a semana, reduza carga e esforço, NUNCA o tempo nem o número de blocos.
+ESTRUTURA OBRIGATÓRIA de segunda a sábado: depois do aquecimento, PELO MENOS ${RG.FORCA_PACE} BLOCOS DE FORÇA (exercícios com carga, por séries ou superséries), cada um com nome próprio começando por "Força" (ex.: "Força 1: hack", "Força 2: glúteo e posterior", "Força 3: abdutora e adutora"). Pliometria, core, blindagem, condicionamento e mobilidade NÃO contam como bloco de força. O tempo que antes ia para aquecimento longo vai para séries de trabalho.
 APARELHOS (a Maxforma tem muitos: aproveite): em toda sessão de musculação, pelo menos 2 exercícios em aparelho, variando entre as semanas. Inferiores: leg press 45° (pés altos para glúteo e posterior, pés baixos para quadríceps), leg press unilateral, hack squat, agachamento e afundo no Smith, cadeira extensora, cadeira flexora sentada, mesa flexora, cadeira abdutora (também com tronco à frente para glúteo médio), cadeira adutora, glúteo na máquina (coice), elevação pélvica na máquina ou hip thrust no Smith, abdução e coice no cabo, panturrilha no leg press, em pé e sentada. Superiores: puxada na polia (aberta, fechada e neutra), pulldown com braços estendidos, remada sentada na máquina, remada baixa no cabo, supino na máquina, supino inclinado no Smith, crucifixo e crucifixo invertido no peck deck, desenvolvimento na máquina, elevação lateral na máquina ou na polia, face pull, rosca e tríceps no cabo (barra, corda e unilateral). Ela GOSTA principalmente de glúteo, posterior de coxa, quadríceps, abdutora, costas e ombros: dê destaque a eles, com métodos que ela curte (superséries, drop-set no último set de aparelhos, pausa no pico da contração).
 PERIODIZAÇÃO em blocos de 4 semanas (a fase desta semana vem indicada no pedido): semana 1 acumulação (3 a 4 séries de 8 a 10, esforço 7, 2 a 3 repetições de reserva); semana 2 desenvolvimento (4 séries de 6 a 8, esforço 7 a 8); semana 3 intensificação (4 a 5 séries de 3 a 6, esforço 8 a 9, um pouco mais de pliometria); semana 4 descarga (cargas 15 a 20% mais leves, esforço 6, 3 a 4 repetições de reserva; a DURAÇÃO e o número de blocos continuam os mesmos). Os levantamentos PRINCIPAIS se mantêm durante o bloco para a carga progredir; acessórios e blindagem VARIAM toda semana.
 REPERTÓRIO (use bastante variedade: não repita mais de um terço dos acessórios da semana atual e não use o mesmo acessório em dois dias da mesma semana). Inferiores, joelho: agachamento livre com barra, agachamento frontal com barra comum, agachamento no Smith, hack, leg press unilateral, agachamento búlgaro, afundo reverso com déficit, step-up alto com halteres, split squat com pausa, agachamento cálice com tempo, cadeira extensora unilateral, sissy squat assistido, wall sit com carga. Inferiores, quadril: levantamento terra com barra comum ou trap bar, terra romeno com barra ou halteres, terra romeno unilateral, hip thrust com barra, glute bridge unilateral, good morning, mesa flexora, stiff no Smith, nordic curl assistido, extensão lombar a 45°, pull-through no cabo, kettlebell swing. Panturrilha, pé e tornozelo: panturrilha em pé no Smith, panturrilha sentada pesada (sóleo), panturrilha unilateral com halter, isometria de panturrilha, tibial com anilha ou no banco, caminhada na ponta dos pés com carga. Quadril e adutores: Copenhagen, adutora e abdutora na máquina, abdução no cabo, monster walk, clamshell com carga. Pliometria: pogo jumps, box jump, salto com contramovimento, salto horizontal, saltos laterais, skips, bounding curto, salto unilateral na caixa baixa. Superiores e tronco: supino com halteres, supino inclinado, flexão com carga, remada curvada, remada unilateral com halter, puxada na polia, barra fixa assistida, desenvolvimento com halteres, landmine press, face pull, remada no cabo, Pallof press, dead bug com carga, prancha lateral com abdução, farmer's carry, suitcase carry, roda abdominal, hollow hold, bird dog com carga.
@@ -3632,23 +3606,17 @@ DIAS COM CORRIDA (segunda a sábado): a opção "a" é o treino de INFERIORES pe
 DIAS SEM CORRIDA (segunda a sábado): sem pernas pesadas (no máximo glúteo médio, adutores, tibial e core leves). A opção "a" é SUPERIORES + blindagem leve (+ core se for dia de core); a opção "b" é funcional no espaço de crosstraining, com condicionamento de baixo impacto (remo, bike, kettlebell), sem saltos. NUNCA programe inferiores pesados na véspera de intervalado, tempo run ou longão.
 CORE (encaixe, não rotina): bloco de core em 3 a 4 dias da semana, NUNCA em todos. Nos demais dias, nada de bloco de core: use o tempo em força, acessórios ou blindagem. Prefira dias alternados (evite core em 3 dias seguidos) e varie o foco entre os dias (antirrotação, anti-extensão, anti-flexão lateral, flexão de quadril e carries), sem repetir o mesmo exercício de core na semana. As opções "a" e "b" do mesmo dia seguem a mesma regra (as duas com core ou as duas sem), para a semana ficar com 3 a 4 dias de core qualquer que seja a escolha.
 PREFERÊNCIA DELA: ela GOSTA de musculação de inferiores e de superiores e pede DIVERSIDADE. Alterne o foco entre as semanas (inferiores: quadríceps, glúteo, posterior, unilateral, máquinas; superiores: costas e bíceps, peito, ombro e tríceps, ombros completos, tronco completo, braços, postura) e os métodos (superséries, bi-sets, drop-set no último set de isolados, rest-pause, cluster, tempo e pausa, circuito de máquinas), sem repetir o mesmo foco no mesmo dia da semana seguinte. Use os treinos de referência dela da biblioteca como modelo.
-De segunda a sábado, as duas opções são TREINOS FORTES, de esforço 7 a 8 (ajustado pela fase do bloco), com cargas desafiadoras e NO MÍNIMO 60 (até 70) min REAIS pelo KPI: não encha o treino com alongamento ou caminhada para completar o tempo, o volume vem de séries de trabalho e de mais exercícios do repertório. Domingo: regenerativo de 40 a 50 min reais, com "a" musculação leve e "b" funcional leve com mobilidade (esforço 3 a 4).`
+De segunda a sábado, as duas opções são TREINOS FORTES, de esforço 7 a 8 (ajustado pela fase do bloco), com cargas desafiadoras e NO MÍNIMO ${RG.TEMPO[0]} (até ${RG.TEMPO[1]}) min REAIS pelo KPI: não encha o treino com alongamento ou caminhada para completar o tempo, o volume vem de séries de trabalho e de mais exercícios do repertório. Domingo: regenerativo de ${RG.TEMPO_DOMINGO[0]} a ${RG.TEMPO_DOMINGO[1]} min reais, com "a" musculação leve e "b" funcional leve com mobilidade (esforço 3 a 4).
+${RG.textoIA("pace")}`
 };
 /* periodização da força da pace em blocos de 4 semanas, pelo número da semana */
 const numSemana=w=>parseInt(((w&&w.nome)||"").replace(/\D/g,""))||1;
-/* texto padrão de cada fase do bloco de 4 semanas, em português claro (sem siglas como RPE e RIR) */
-/* (funções, não constantes: o cabeçalho pode ser desenhado antes desta parte do código ser lida) */
-function fasesTxt(){return [
- [/acumula/i,"Acumulação, semana 1 de 4: 3 a 4 séries de 8 a 10 repetições, esforço 7, com 2 a 3 repetições sobrando"],
- [/desenvolv/i,"Desenvolvimento, semana 2 de 4: 4 séries de 6 a 8 repetições, esforço 7 a 8, com 2 repetições sobrando"],
- [/intensifica/i,"Intensificação, semana 3 de 4: 4 a 5 séries de 3 a 6 repetições, esforço 8 a 9, com 1 a 2 repetições sobrando"],
- [/descarga|deload/i,"Descarga, semana 4 de 4: cargas 15 a 20% mais leves e esforço 6, com 3 a 4 repetições sobrando, sem encurtar o treino"]]}
 function faseBloco(n){
- return `Fase do bloco de força do "pace" nesta semana: ${fasesTxt()[((n-1)%4+4)%4][1]}.`;
+ return `Fase do bloco de força do "pace" nesta semana: ${RG.fase(n)}.`;
 }
 /* a fase escrita pela IA vem em formatos variados ("Acumulação (Semana 1 de 4 - RPE 7, ...)"):
    quando é uma fase do bloco, mostra o texto padrão; senão, o texto dela */
-function faseTxt(w){const f=String((w&&w.fase)||"").trim(),x=fasesTxt().find(([rx])=>rx.test(f));return x?x[1]:f}
+function faseTxt(w){const f=String((w&&w.fase)||"").trim(),x=RG.FASES.find(y=>y.rx.test(f));return x?x.txt:f}
 const quem=w=>w==="power"?NP():NA();
 const doDa=w=>w==="power"?`do ${NP()}`:`da ${NA()}`;
 /* resumo de uma sessão para a IA: título, tipo, tempo, esforço e os exercícios (sem descrições longas).
@@ -3694,7 +3662,7 @@ function evolucaoIA(who){
    const obs=Object.entries(lg.dietObs||{}).filter(([k,v])=>k.split(":")[1]===who&&v).map(([,v])=>v).slice(0,3);
    const fol=Object.keys(lg.chk||{}).filter(k=>{const [,w,s]=k.split(":");return w===who&&s==="naofez"&&lg.chk[k]}).map(k=>k.split(":")[0]),folEsc=fol.filter(d=>(lg.chk||{})[`${d}:${who}:descansei`]).length;
    const dm=media(dif);
-   return `- ${h.nome||id}${id===state.week.id?" (semana atual, em andamento)":""}: treinos feitos ${pct(who==="power"?st.adPo:st.adPa)}; ${fol.length?`dias sem treino ${fol.length} (${folEsc} descanso por cansaço, ${fol.length-folEsc} imprevisto); `:""}carga sRPE ${cg.total}; esforço real ${dif.length?`${dm>0?"+":""}${dm.toFixed(1)} em relação ao planejado (${dif.length} sessões)`:"não registrado"}; prontidão média ${pr.length?Math.round(media(pr)):"não registrada"}; ${(()=>{const aj=Object.entries(lg.prontidao||{}).filter(([k,p])=>k.split(":")[1]===who&&prontScore(p)&&prontScore(p)<70&&((lg.ajuste||{})[k])!=="original").length;return aj?`treino reduzido automaticamente pela prontidão em ${aj} dia${aj>1?"s":""} (o esforço menor nesses dias foi planejado, não é sinal de treino fácil); `:""})()}`
+   return `- ${h.nome||id}${id===state.week.id?" (semana atual, em andamento)":""}: treinos feitos ${pct(who==="power"?st.adPo:st.adPa)}; ${fol.length?`dias sem treino ${fol.length} (${folEsc} descanso por cansaço, ${fol.length-folEsc} imprevisto); `:""}carga sRPE ${cg.total}; esforço real ${dif.length?`${dm>0?"+":""}${dm.toFixed(1)} em relação ao planejado (${dif.length} sessões)`:"não registrado"}; prontidão média ${pr.length?Math.round(media(pr)):"não registrada"}; ${(()=>{const aj=Object.entries(lg.prontidao||{}).filter(([k,p])=>k.split(":")[1]===who&&prontScore(p)&&prontScore(p)<70&&((lg.ajuste||{})[k])!=="original").length;return aj?`carga aliviada automaticamente pela prontidão em ${aj} dia${aj>1?"s":""} (o esforço menor nesses dias foi planejado, não é sinal de treino fácil); `:""})()}`
     +(who==="pace"?`corridas ${st.runsDone} de ${st.runs}, ${num(st.kmPa.toFixed(1))} km importados; `:`${num(st.kmPo.toFixed(1))} km importados; `)
     +`sono 7h+ em ${who==="power"?st.sonoPo:st.sonoPa} dias; dieta ${ds.length?`${ds.filter(x=>x==="ok").length} dias seguida, ${ds.filter(x=>x==="partial").length} parcial, ${ds.filter(x=>x==="off").length} fora`:"sem registro"}${obs.length?` (obs.: ${obs.join(" / ")})`:""}; cargas do principal: ${cargas.join(", ")||"não registradas"}`;
   });
@@ -3731,7 +3699,7 @@ MUSCULAÇÃO E FORÇA
 - Força: 1 a 6 reps a 80–92% de 1RM, RIR 1–3, descanso 2'30"–5'. Não ir à falha nos levantamentos principais; falha só no último set de isolados.
 - Autorregulação por RIR: se o atleta registrou RIR maior que o pedido, suba a carga 2,5–5% (membros superiores) ou 5–10% (inferiores); se RIR menor, mantenha ou reduza. Use as cargas registradas, não chute.
 - Progressão: dupla progressão (primeiro reps no topo da faixa, depois carga) para acessórios; ondulação semanal ou diária (pesado/médio/leve) para os principais.
-- Deload a cada 4 a 6 semanas ou quando o desempenho cair: volume −40 a 50%, intensidade mantida.
+- Deload a cada 4 a 6 semanas ou quando o desempenho cair: cargas 15 a 20% mais leves e esforço 6, com a mesma duração.
 - Equilíbrio de padrões na semana: agachar, dobrar quadril (hinge), empurrar horizontal e vertical, puxar horizontal e vertical, unilateral, carregar (carry), core antiextensão/antirrotação.
 - Excêntrica controlada (2–3 s) e amplitude completa dão mais hipertrofia; variar ângulos e implementos (barra, halter, polia, máquina, kettlebell) é a forma segura de variar.
 TREINO CONCORRENTE (CORRIDA + FORÇA)
@@ -3808,7 +3776,7 @@ async function contextoEvolucao(soDe){
  }catch(e){return ""}
 }
 /* regra do ciclo, pedida em toda geração */
-const CICLO_SPEC=`CICLO DE EVOLUÇÃO (obrigatório): antes de montar, compare o planejado com o realizado na EVOLUÇÃO e na MEMÓRIA DO TREINADOR. Esforço real acima do planejado, prontidão baixa ou treinos não feitos pedem segurar volume ou intensidade, ou trocar por exercícios que caibam melhor na rotina; esforço abaixo do planejado, boa adesão e cargas subindo permitem progredir. Dias de descanso por escolha (cansaço) em 2 ou mais dias da semana pedem segurar o volume (cerca de 10 a 15% menos) e checar sono e recuperação; dia perdido por imprevisto não indica fadiga. Repita o que funcionou e mude o que não funcionou.`;
+const CICLO_SPEC=`CICLO DE EVOLUÇÃO (obrigatório): antes de montar, compare o planejado com o realizado na EVOLUÇÃO e na MEMÓRIA DO TREINADOR. Esforço real acima do planejado, prontidão baixa ou treinos não feitos pedem segurar carga e esforço (nunca o tempo nem os blocos), ou trocar por exercícios que caibam melhor na rotina; esforço abaixo do planejado, boa adesão e cargas subindo permitem progredir. Dias de descanso por escolha (cansaço) em 2 ou mais dias da semana pedem segurar a carga (cerca de 10 a 15% menos) e checar sono e recuperação; dia perdido por imprevisto não indica fadiga. Repita o que funcionou e mude o que não funcionou.`;
 /* guarda os aprendizados novos (os mais recentes primeiro, até 12 por atleta) */
 function salvarAprendizados(apr,semana){
  if(!apr||typeof apr!=="object")return;
@@ -3853,88 +3821,8 @@ function domRepetido(dias,sessoes){
  const novos=sessoes(dom),velhos=[atual.power,atual.pace&&atual.pace.a,atual.pace&&atual.pace.b].map(sig);
  return novos.some(s=>s&&velhos.includes(sig(s)))?["Domingo: igual ao domingo da semana atual (monte um domingo regenerativo novo, com outros exercícios)"]:[];
 }
-/* estrutura da força da pace de segunda a sábado: aquecimento de até 7 min e pelo menos 3 blocos de força */
-const NAO_FORCA=/aquec|mobilidade|ativa[çc]|calma|respira|along|core|blindagem|cardio|condicion|resist|pliometr|salto|pot[eê]ncia|estabilidade|tend[aã]o|regenera/i;
-function kpiBlocoMin(b){const it=(b.itens||[]).map(kpiItem);if(!it.length||it.some(x=>!x))return 0;const v=Math.max(1,+b.voltas||1);
- return (v>1?v*it.reduce((a,x)=>a+x.trab+x.desc+KPI.troca,0):it.reduce((a,x)=>a+x.trab+x.desc+(x.forca?KPI.prep:0),0))/60}
-const blocosTrab=s=>((s&&s.blocos)||[]).filter(b=>!/aquec|volta à calma|along|mobilidade|respira/i.test(b.nome||""));
-/* pedido que quer treino curto ou leve de propósito (viagem, doente, "treino de 40 minutos"): a regra dos 60 min não vale */
-const pedeCurto=p=>/modo viagem|modo doente|semana leve|\d+\s*min|mais (leve|curto)|curtinho/i.test(p||"");
-/* ===== Garantia dos treinos da Joanna (segunda a sábado): 60 a 70 min reais e 5 a 6 blocos =====
-   Se a IA mandar um treino curto mesmo depois da correção, o app completa sozinho, sem IA: acrescenta blocos de força
-   que ela gosta (inferiores em dia de corrida, superiores nos outros) e séries, até chegar no tempo. */
-const COMPLETA={
- inf:[["Força: posterior",["Mesa flexora","Puxe os calcanhares até o glúteo e volte devagar."],["Terra romeno com halteres","Desça os halteres rente às pernas, com as costas retas e o quadril para trás."]],
-  ["Força: glúteo",["Elevação pélvica na máquina","Suba o quadril até alinhar o tronco e segure 1 segundo em cima."],["Coice no cabo",  "Leve a perna para trás sem arquear a lombar.",2]],
-  ["Força: abdutora e adutora",["Cadeira abdutora","Abra as pernas com o tronco à frente e volte controlando."],["Cadeira adutora","Feche as pernas e volte devagar."]],
-  ["Força: quadríceps",["Cadeira extensora","Estenda os joelhos e segure 1 segundo em cima."],["Leg press unilateral","Empurre com o pé inteiro, sem travar o joelho.",2]],
-  ["Força: panturrilha",["Panturrilha sentada","Suba tudo, segure 1 segundo e desça até alongar."],["Panturrilha no leg press","Empurre só com a ponta dos pés, com amplitude completa."]],
-  ["Força: unilateral",["Agachamento búlgaro com halteres","Pé de trás no banco; desça reto e suba pelo calcanhar da frente.",2],["Step-up com halteres","Suba na caixa usando só a perna de cima.",2]]],
- sup:[["Força: costas",["Puxada na polia aberta","Puxe a barra até o peito levando os cotovelos para baixo."],["Remada baixa no cabo","Puxe até o umbigo e junte as escápulas."]],
-  ["Força: ombros",["Desenvolvimento na máquina","Empurre para cima sem arquear a lombar."],["Elevação lateral na polia","Suba o braço até a altura do ombro e desça devagar.",2]],
-  ["Força: peito",["Supino na máquina","Empurre à frente e volte até sentir o peito alongar."],["Crucifixo no peck deck","Feche os braços à frente do peito com os cotovelos levemente dobrados."]],
-  ["Força: costas e postura",["Pulldown com braços estendidos","Leve a barra até as coxas com os braços quase retos."],["Face pull","Puxe a corda até o rosto abrindo os cotovelos."]],
-  ["Força: braços",["Rosca no cabo","Dobre os cotovelos sem balançar o tronco."],["Tríceps na corda","Estenda os cotovelos e abra a corda embaixo."]],
-  ["Força: remada e deltoide posterior",["Remada unilateral com halter","Apoie a mão no banco e puxe o halter até a cintura.",2],["Crucifixo invertido no peck deck","Abra os braços para trás juntando as escápulas."]]]};
-/* exercício sem os números do tempo: tira do texto ("3 × 10", "5 min", "40 s") ou usa 3 × 10 */
-function numerarItens(s){
- (s.blocos||[]).forEach(b=>{const aq=/aquec|mobilidade|calma|along/i.test(b.nome||"");
-  b.itens=(b.itens||[]).map(i=>{if(kpiItem(i))return i;const o=typeof i==="string"?{t:i}:(i&&typeof i==="object"?i:{t:""}),t=String(o.t||"");let m;
-   if(m=t.match(/(\d+)\s*[x×]\s*(\d+)(\s*(?:s|seg|segundos)\b)?/i)){o.series=+m[1]||3;if(m[3]){o.seg=+m[2]||30;o.reps=0}else o.reps=+m[2]||10}
-   else if(m=t.match(/(\d+)\s*min/i)){o.series=1;o.reps=0;o.seg=(+m[1]||1)*60}
-   else if(m=t.match(/(\d+)\s*(?:s|seg|segundos)\b/i)){o.series=+o.series||(aq?1:3);o.reps=0;o.seg=+m[1]||30}
-   else if(aq){o.series=1;o.reps=0;o.seg=60}else{o.series=+o.series||3;o.reps=+o.reps||10}
-   if(o.desc==null)o.desc=aq?0:60;return o}).filter(i=>i.t)});
- s.blocos=(s.blocos||[]).filter(b=>b.itens.length);
-}
-function mudaSerie(i,n){i.series=n;if(typeof i.t==="string")i.t=i.t.replace(/^(\s*)\d+(\s*[x×]\s*\d)/i,(m,a,z)=>a+n+z)}
-function completarPace(s,d,day,slot,fase){
- if(!s||d===6||s.junto||!Array.isArray(s.blocos))return s;
- numerarItens(s);
- const lista=COMPLETA[day&&day.pace&&day.pace.corrida?"inf":"sup"],leve=/descarga|deload/i.test(fase||"");
- const texto=()=>s.blocos.flatMap(b=>b.itens.map(i=>String(i.t||"").toLowerCase())).join("|");
- let giro=d*2+(slot==="b"?1:0),tent=0;
- const poeBloco=()=>{
-  for(;tent<lista.length;){const [nome,...ex]=lista[(giro+tent++)%lista.length],ja=texto();
-   const novos=ex.filter(([n])=>!ja.includes(n.toLowerCase()));if(!novos.length)continue;
-   /* um ou dois exercícios, conforme o tempo que falta para cada bloco que falta */
-   const faltam=Math.max(1,5-blocosTrab(s).length),usa=(63-kpiMin(s))/faltam>9?novos:novos.slice(0,1);
-   const bl={nome,voltas:1,modo:"series",como:"Faça todas as séries de um exercício antes de passar para o próximo.",itens:usa.map(([n,dica,lados])=>({t:`3 × 10 ${n}`,d:dica,series:3,reps:10,seg:0,desc:60,lados:lados||1,carga:leve?"carga moderada, com 3 a 4 repetições sobrando":"carga desafiadora, com 2 repetições sobrando"}))};
-   /* entra antes do core, da mobilidade e da volta à calma do fim */
-   let p=s.blocos.length;while(p>1&&/core|mobilidade|calma|along|respira/i.test(s.blocos[p-1].nome||""))p--;
-   s.blocos.splice(p,0,bl);return true}
-  return false};
- const forca=()=>s.blocos.filter(b=>!(+b.voltas>1)&&!/aquec|mobilidade|calma|along/i.test(b.nome||"")&&!/emom|amrap/i.test(`${b.modo||""} ${b.nome||""}`)).flatMap(b=>b.itens).filter(i=>+i.reps>0&&+i.series>1);
- while((blocosTrab(s).length<5||estruturaPace(s).nf<3)&&blocosTrab(s).length<6&&poeBloco());
- /* falta tempo: mais uma série (até 4), depois o 6º bloco, depois a 5ª série e descanso maior */
- const sobe=max=>{for(const i of forca()){if(kpiMin(s)>=61)return;if(+i.series<max)mudaSerie(i,+i.series+1)}};
- sobe(4);if(kpiMin(s)<60&&blocosTrab(s).length<6)poeBloco();sobe(4);sobe(5);
- for(const alvo of [75,90,120])for(const i of forca()){if(kpiMin(s)>=61)break;if((+i.desc||0)<alvo)i.desc=alvo}
- /* passou de 70: tira séries (nunca menos de 3) e depois descanso, do fim para o começo, sem mexer no principal */
- const corta=f=>{for(const i of forca().reverse()){if(kpiMin(s)<=70)return;if(!i.principal)f(i)}};
- corta(i=>{if(+i.series>4)mudaSerie(i,4)});corta(i=>{if(+i.series>3)mudaSerie(i,3)});corta(i=>{if(+i.desc>60)i.desc=60});corta(i=>{if(+i.desc>45)i.desc=45});
- return fixMin(s);
-}
-const completarSemana=w=>{w.dias.forEach((d,i)=>["a","b"].forEach(o=>completarPace(d.pace[o],i,d,o,w.fase)));return w};
-function estruturaPace(s){
- const B=(s&&s.blocos)||[],aq=Math.round(sum(B.filter(b=>/aquec/i.test(b.nome||"")).map(kpiBlocoMin))),
-  nf=B.filter(b=>!NAO_FORCA.test(b.nome||"")&&(b.itens||[]).some(i=>+i.reps>0)).length;
- return {aq,nf,nb:blocosTrab(s).length,corre:aqCorrida(s)};
-}
-/* aquecimento da Joanna sem corrida (regra dela): o cardio é air bike ou remo, em tempo ou calorias */
-const CORRIDA_AQ=/corr(a|ida|er)|trote|esteira|caminhad|skipping|\bjog|\brun\b/i;
-const aqCorrida=s=>((s&&s.blocos)||[]).filter(b=>/aquec/i.test(b.nome||"")).some(b=>(b.itens||[]).some(i=>CORRIDA_AQ.test(typeof i==="string"?i:(i&&i.t)||"")));
-function foraDaFaixa(lista){
- const out=[];
- for(const {s,who,d,day,rot} of lista){const f=faixa(who,d,day);if(!f)continue;const k=kpiMin(s);
-  if(!k||k<f[0]-1||k>f[1]+1)out.push(`${rot}: ${k?k+" min":"sem os números do KPI"} (alvo ${f[0]} a ${f[1]} min)`);
-  if(who==="pace"&&d<6&&s){const e=estruturaPace(s);
-   if(e.aq>7)out.push(`${rot}: aquecimento de ${e.aq} min (máximo 7 min)`);
-   if(e.nb<5||e.nb>6)out.push(`${rot}: ${e.nb} ${e.nb===1?"bloco":"blocos"} de trabalho depois do aquecimento (precisa de 5 a 6)`);
-   if(e.nf<3)out.push(`${rot}: ${e.nf} ${e.nf===1?"bloco":"blocos"} de força (mínimo 3, com nomes começando por "Força")`)}
-  if(who==="pace"&&s&&aqCorrida(s))out.push(`${rot}: aquecimento com corrida, esteira ou caminhada (troque por air bike ou remo, em tempo ou calorias)`)}
- return out;
-}
+/* a conferência e a garantia de tempo, blocos e aquecimento ficam em regras.js (a mesma do servidor) */
+const foraDaFaixa=lista=>lista.flatMap(({s,who,d,rot})=>RG.problemas(s,who,d).map(p=>`${rot}: ${p}`));
 const fixMin=s=>{const k=kpiMin(s);if(k)s.min=k;return s};
 /* chama a IA; se alguma sessão ficar fora da faixa de tempo real, pede uma correção (uma vez só) */
 async function iaComKPI(prompt,signal,checar,avisar,completar){
@@ -3945,11 +3833,11 @@ async function iaComKPI(prompt,signal,checar,avisar,completar){
  if(fora.length){
   if(avisar)avisar(fora.length);
   try{
-   const out2=await geminiJson(prompt+`\n\nCORREÇÃO OBRIGATÓRIA: pelo cálculo de tempo real (KPI) e pela estrutura pedida, estas sessões ficaram fora das regras: ${fora.join("; ")}. Refaça a resposta COMPLETA no mesmo formato, ajustando séries, exercícios, blocos ou descansos para cada sessão cumprir a faixa de tempo, o aquecimento de até 7 min sem corrida (air bike ou remo, em tempo ou calorias) e os 5 a 6 blocos de trabalho (3 deles de força) quando pedidos, com todos os números do KPI preenchidos.`,null,signal);
+   const out2=await geminiJson(prompt+RG.correcaoIA(fora),null,signal);
    const f2=checar(out2);if(f2.length<=fora.length){out=out2;fora=f2}
   }catch(e){if(e&&e.name==="AbortError")throw e}
  }
- /* o que ainda ficou curto o app completa sozinho */
+ /* o que ainda ficou fora das regras o app completa sozinho */
  if(fora.length&&completar){completar(out);fora=checar(out)}
  return {out,fora};
 }
@@ -3981,7 +3869,7 @@ ${!op&&!pedido?variedadeIA(who)+"\n"+VARIEDADE_SPEC:""}
 
 Responda APENAS com JSON: {"ajustes":"1 a 3 frases dizendo o que mudou por causa dos dados da EVOLUÇÃO e da MEMÓRIA","aprendizados":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para este atleta"],"dias":[7 itens, segunda a domingo]}, cada item de "dias" no formato ${forma}. ${op?CORRIDA_SPEC+" ":""}${SESSAO_SPEC}. Escreva em português do Brasil e cite zonas como Z1, Z2 etc.`;
  btn.disabled=true;stop.hidden=false;st.textContent=`Refazendo os treinos ${doDa(who)}. Pode levar um ou dois minutos…`;ctl=new AbortController();
- const curto=!op&&pedeCurto(pedido);
+ const curto=!op&&RG.pedeCurto(pedido);
  const checar=r=>{
   if(!r||!Array.isArray(r.dias))throw {code:"formato"};
   const semDom=r.dias.length===6;
@@ -3993,7 +3881,8 @@ Responda APENAS com JSON: {"ajustes":"1 a 3 frases dizendo o que mudou por causa
  };
  try{
   const {out:r,fora}=await iaComKPI(prompt,ctl.signal,checar,n=>{st.textContent=`Ajustando o tempo real de ${n} ${n>1?"sessões":"sessão"} (segunda passada)…`},
-   who==="pace"&&!curto?x=>x.dias.forEach((y,i)=>["a","b"].forEach(o=>completarPace(y[o],i,state.week.dias[i],o,faseBloco(numSemana(state.week))))):null);
+   curto?null:x=>x.dias.forEach((y,i)=>{const o={fase:RG.fase(numSemana(state.week)),corrida:op?y.corrida:state.week.dias[i].pace.corrida};
+    if(who==="power")RG.completar(y.power,who,i,o);else["a","b"].forEach(s=>RG.completar(y[s],who,i,{...o,slot:s}))}));
   r.dias.forEach(x=>[x.power,x.a,x.b].forEach(s=>s&&fixMin(s)));
   state.partDraft={who,corridas:!!op,dias:r.dias,weekId:state.week.id,ajustes:typeof r.ajustes==="string"?r.ajustes:"",aprendizados:Array.isArray(r.aprendizados)?r.aprendizados:[]};
   st.textContent=`Pronto. Só os treinos ${doDa(who)} mudam. Confira e confirme.${avisoFora(fora)}`;
@@ -4049,9 +3938,9 @@ Pedido do atleta: ${r.pedido||"variar mantendo o mesmo objetivo"}
 
 Responda APENAS com JSON: {"sessao":Sessao}. ${SESSAO_SPEC}. Português do Brasil; cite zonas como Z1, Z2 etc.`;
  r.loading=true;r.err="";r.ctl=new AbortController();render();
- const f=pedeCurto(r.pedido)?null:faixa(who,r.d,day);
- const checar=out=>{if(!out||!okS(out.sessao))throw {code:"formato"};return pedeCurto(r.pedido)?[]:foraDaFaixa([{s:out.sessao,who,d:r.d,day,rot:DIAS[r.d]}])};
- try{const {out,fora}=await iaComKPI(prompt+(f?`\nFaixa de tempo real desta sessão: ${f[0]} a ${f[1]} min.`:""),r.ctl.signal,checar,null,who==="pace"&&f?x=>completarPace(x.sessao,r.d,day,r.slot,faseBloco(numSemana(state.week))):null);r.draft=fixMin(out.sessao);r.err=fora.length?`Mesmo depois do ajuste, o tempo real ficou fora da faixa (${fora[0]}). Você pode usar assim ou tentar de novo.`:""}
+ const f=RG.pedeCurto(r.pedido)?null:RG.faixa(r.d);
+ const checar=out=>{if(!out||!okS(out.sessao))throw {code:"formato"};return !f?[]:foraDaFaixa([{s:out.sessao,who,d:r.d,day,rot:DIAS[r.d]}])};
+ try{const {out,fora}=await iaComKPI(prompt+(f?`\nFaixa de tempo real desta sessão: ${f[0]} a ${f[1]} min.`:""),r.ctl.signal,checar,null,f?x=>RG.completar(x.sessao,who,r.d,{slot:r.slot,corrida:day.pace.corrida,fase:RG.fase(numSemana(state.week))}):null);r.draft=fixMin(out.sessao);r.err=fora.length?`Mesmo depois do ajuste, o tempo real ficou fora da faixa (${fora[0]}). Você pode usar assim ou tentar de novo.`:""}
  catch(e){if(e&&e.name==="AbortError")return;r.err=({no_key:"A IA ainda não está ativa.",bad_key:"A chave do Gemini parece inválida.",overloaded:IA_CHEIA,cortada:IA_CORTADA,origem:IA_ORIGEM,login:IA_LOGIN,rate_limited:"Muitas solicitações agora. Tente em alguns minutos.",formato:"A resposta veio num formato inesperado. Tente de novo."})[e&&e.code]||"Não foi possível gerar agora. Tente de novo."}
  finally{r.loading=false;if(state.redo===r)render()}
 }
@@ -4104,11 +3993,6 @@ function runsAlvo(){
  return semanaAtualAberta()&&!state.week.dias.some(d=>d.pace&&d.pace.corrida)?"atual":"prox";
 }
 const alvoCorridas=()=>runsAlvo()==="atual"?(state.currentId||state.week.id):proxId();
-/* sem IA (fora do ar): a corrida entra com o texto da planilha como está, para nunca deixar de salvar */
-function corridaSimples(t){
- const km=t.match(/(\d+(?:[.,]\d+)?)\s*km\b/i),min=t.match(/(\d+)\s*min/i);
- return {titulo:"Corrida da planilha",desc:"",km:km?parseFloat(km[1].replace(",",".")):0,min:min?+min[1]:0,rpe:0,zonas:[0,0,0,0,0],passos:t.split(/\n+/).map(x=>x.trim()).filter(Boolean),obs:""};
-}
 async function encaixarCorridas(){
  if(state.gen.busy){RUN_ST.textContent="Espere terminar o que está em andamento e toque em Salvar corridas.";return}
  if(!semanaAtualAberta())await switchWeek(state.currentId);
@@ -4132,7 +4016,7 @@ Responda APENAS JSON: {"dias":[7 itens, segunda a domingo, cada um uma Corrida o
   const w=state.week,semIA=!arr;
   /* guarda as corridas de antes, para o botão "Voltar às corridas anteriores" */
   w.corridasAnt=w.dias.map(d=>(d.pace&&d.pace.corrida)||null);
-  w.dias.forEach((d,i)=>{const t=dias[i].trim(),c=t?((arr&&arr[i])||corridaSimples(t)):null;
+  w.dias.forEach((d,i)=>{const t=dias[i].trim(),c=t?((arr&&arr[i])||RG.corridaSimples(t)):null;
    d.pace.corrida=c?{...c,km:parseFloat(c.km)||0,min:parseFloat(c.min)||0,rpe:parseFloat(c.rpe)||0,zonas:c.zonas.map(z=>parseFloat(z)||0)}:null});
   delete w.semCorridas;savePlan();
   /* aviso simples se houver inferiores pesados na véspera de corrida forte */
@@ -4257,18 +4141,16 @@ async function guardarPedidoSemana(forcar){
  if(!forcar&&Date.now()-pedidoT<30*60e3)return;
  pedidoT=Date.now();
  try{
-  const {prompt,n,runs}=await promptSemana("");
+  const {prompt,n,runs,corridas}=await promptSemana("");
   if(prompt.length>900000)return;
-  await window.fb.set("pedido-semana/v2-"+prox,{id:prox,n,prompt,semCorridas:!runs.length,t:Date.now()});
+  await window.fb.set("pedido-semana/v2-"+prox,{id:prox,n,prompt,corridas,semCorridas:!runs.length,t:Date.now()});
  }catch(e){pedidoT=0}
 }
 /* semana montada pelo servidor: o primeiro celular que abrir confere o tempo real (KPI), guarda os aprendizados e avisa */
 function finalizarSemanaServidor(){
  const w=state.week;if(!w||!w.srv||w.id!==state.currentId||state.readOnly||!state.connected)return;
  delete w.srv;
- if(w.semCorridas)w.dias.forEach(d=>{d.pace.corrida=null}); /* sem planilha, sem corrida inventada pela IA */
- completarSemana(w);
- w.dias.forEach(d=>[d.power,d.pace.a,d.pace.b].forEach(s=>s&&fixMin(s)));
+ RG.aplicarSemana(w,{n:numSemana(w),...(w.semCorridas?{corridas:["","","","","","",""]}:{})}); /* o servidor já aplicou; aqui é a garantia */
  salvarAprendizados(w.aprendizados,w.nome);
  savePlan();
  let fora=[];
@@ -4279,7 +4161,8 @@ function finalizarSemanaServidor(){
 async function promptSemana(ajustesTxt){
  /* a data e o número ficam decididos aqui, antes da IA: se a semana aberta mudar durante a geração, não pula mais uma */
  const id=proxId(),nome=nomeDe(id),n=numSemana({nome});
- const runs=(state.runs&&state.runs.id===id?state.runs.dias:await lerCorridas(id)).map((t,i)=>t.trim()?`${DIAS[i]}: ${t.trim()}`:null).filter(Boolean);
+ const corridas=[...(state.runs&&state.runs.id===id?state.runs.dias:await lerCorridas(id))];
+ const runs=corridas.map((t,i)=>t.trim()?`${DIAS[i]}: ${t.trim()}`:null).filter(Boolean);
  /* ciclo de evolução: histórico das últimas semanas, memória do treinador e análise da semana */
  let analiseAnterior="";try{analiseAnterior=await contextoEvolucao()}catch(e){}
  const prompt=`Você é treinador chefe de alta performance, especialista em periodização híbrida com a metodologia HWPO (Hard Work Pays Off). Programe a semana de dois atletas, de segunda a domingo, com o domingo regenerativo. Use os marcadores {power} e {pace} quando precisar citar os atletas no texto, nunca nomes.
@@ -4320,7 +4203,7 @@ ${libForPrompt()}
 Ajustes pedidos: ${ajustesTxt||"nenhum"}
 
 Responda APENAS com um objeto JSON: {"id":"${id}","nome":"${nome}","fase":"fase da semana: copie o texto da fase do bloco de força indicado acima, exatamente como está (português claro, sem siglas como RPE ou RIR, sem a palavra reps)","foco":"1 frase em português claro, sem siglas em inglês","ajustes":"1 a 3 frases dizendo o que mudou nesta semana por causa dos dados da EVOLUÇÃO e da MEMÓRIA","aprendizados":{"power":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o power"],"pace":["2 a 4 aprendizados curtos e específicos, com números, sobre o que funcionou ou não para o pace"]},"dias":[7 itens, segunda a domingo]}. Cada dia: {"nota":"texto curto ou vazio","power":Sessao,"pace":{"corrida":Corrida ou null,"a":Sessao,"b":Sessao}}. ${SESSAO_SPEC}. Corrida: {"titulo","desc":"1 frase sobre o objetivo","km":número,"min":número estimado,"rpe":1-10,"zonas":[5 números de minutos],"passos":[textos curtos com a zona, sem paces],"obs"}. Todo exercício de musculação, funcional ou estação deve ter "d". Transcreva as corridas da planilha fielmente nos passos. Escreva em português do Brasil e cite zonas como Z1, Z2 etc.`;
- return {prompt,n,runs,id,nome};
+ return {prompt,n,runs,corridas,id,nome,curto:RG.pedeCurto(ajustesTxt)};
 }
 async function gerar(auto){
  if(state.gen.busy)return;
@@ -4352,15 +4235,13 @@ async function gerar(auto){
    ...["a","b"].map(o=>({s:d.pace[o],who:"pace",d:i,day:d,rot:`${DIAS[i]} opção ${o} (pace)`}))]))];
  };
  try{
-  const {out:w,fora}=await iaComKPI(prompt,ctl.signal,checar,k=>{st.textContent=`Ajustando o tempo real de ${k} ${k>1?"sessões":"sessão"} (segunda passada)…`},completarSemana);
+  const {out:w,fora}=await iaComKPI(prompt,ctl.signal,checar,k=>{st.textContent=`Ajustando o tempo real de ${k} ${k>1?"sessões":"sessão"} (segunda passada)…`},x=>RG.aplicarSemana(x,P));
   w.id=P.id;w.nome=P.nome;
   /* outro celular ou o servidor salvou esta semana enquanto a IA pensava: vale a que já está lá */
   const ja=window.fb&&window.fb.ready?await window.fb.get(P_PLAN).catch(()=>null):null;
   if((ja&&ja.id>=w.id)||state.currentId>=w.id){st.textContent=`A ${w.nome} já está pronta no app.`;return}
   if(!semanaAtualAberta())await switchWeek(state.currentId);
-  w.dias.forEach(d=>[d.power,d.pace.a,d.pace.b].forEach(fixMin));
-  /* sem planilha, nada de corrida: a IA às vezes inventa corridas mesmo com o pedido de null */
-  if(!runs.length){w.semCorridas=true;w.dias.forEach(d=>{d.pace.corrida=null})}
+  RG.aplicarSemana(w,P);
   state.draft=w;await usar();
   aviso(`${w.nome} pronta ✓ ${runs.length?"":"Envie os prints das corridas em Nova semana."}`);
  }catch(e){
@@ -5118,7 +4999,7 @@ view.addEventListener("click",e=>{
  /* prontidão baixa: refaz o treino de hoje com a IA numa versão leve ou de mobilidade */
  if(act==="ajuste-ia"){const who=t.dataset.who,d=+t.dataset.d,slot=who==="power"?"power":opt(d);
   if(state.redo&&state.redo.ctl)state.redo.ctl.abort();state.editing=null;
-  state.redo={d,slot,pedido:t.dataset.tipo==="leve"?"Prontidão baixa hoje: versão mais leve do mesmo treino, com cerca de 30% menos volume, esforço máximo 6/10 e a mesma duração ou menos.":"Prontidão baixa hoje: troque por mobilidade e aeróbico leve em Z1–Z2, de 30 a 40 minutos, com esforço máximo 4/10.",draft:null,loading:false,err:""};
+  state.redo={d,slot,pedido:t.dataset.tipo==="leve"?"Prontidão baixa hoje: versão mais leve do mesmo treino: mesma duração e mesmo número de blocos, cargas cerca de 20% mais leves e esforço máximo 6/10.":"Prontidão baixa hoje: troque por mobilidade e aeróbico leve em Z1–Z2, de 30 a 40 minutos, com esforço máximo 4/10.",draft:null,loading:false,err:""};
   render();redoGo();aviso("Montando a versão ajustada. Ela aparece no cartão do treino para você conferir.");return}
  /* Benchmarks: atleta, registrar, remover e atalho a partir da Biblioteca */
  if(act==="bm-who"){state.bmWho=t.dataset.who;state.bmSel="";render();return}

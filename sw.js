@@ -4,7 +4,7 @@
 // - Arquivos fixos de terceiros (Firebase, fontes, bibliotecas) vêm da cópia guardada e se atualizam por trás.
 // - Nada de dados: Firestore, login e a IA (/api) nunca passam por aqui.
 const CACHE = "pp-v3";
-const FIXOS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-180.png"];
+const FIXOS = ["/", "/regras.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-180.png"];
 const CDN = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|cdnjs\.cloudflare\.com\/)/;
 
 self.addEventListener("install", (e) => {
@@ -46,6 +46,11 @@ self.addEventListener("fetch", (e) => {
       })
         .catch(() => caches.match("/").then((m) => m || fetch(req)))
     );
+    return;
+  }
+  // regras dos treinos: rede primeiro, para andar sempre junto com a página; cópia guardada sem internet
+  if (url.origin === location.origin && url.pathname === "/regras.js") {
+    e.respondWith(fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then((k) => k.put("/regras.js", c)); } return r; }).catch(() => caches.match("/regras.js")));
     return;
   }
   // ícones, manifesto e miniaturas dos exercícios (/mov/): cópia guardada; a primeira vez vem da rede e fica guardada
